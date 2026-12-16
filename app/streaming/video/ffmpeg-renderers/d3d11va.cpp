@@ -49,6 +49,12 @@ typedef struct _CSC_CONST_BUF
 
     // Max UV coordinates to avoid sampling alignment padding
     float chromaUVMax[2];
+
+    // Luma sharpening strength (0.0 = off, 1.0 = max)
+    float sharpness;
+
+    // Padding floats to end 16-byte boundary
+    float padding2[3];
 } CSC_CONST_BUF, *PCSC_CONST_BUF;
 static_assert(sizeof(CSC_CONST_BUF) % 16 == 0, "Constant buffer sizes must be a multiple of 16");
 
@@ -1006,6 +1012,8 @@ void D3D11VARenderer::bindColorConversion(bool frameChanged, AVFrame* frame)
                                   ((float)(frame->width - 1) / framesContext->width) : 1.0f;
     constBuf.chromaUVMax[1] = frame->height != (int)framesContext->height ?
                                   ((float)(frame->height - 1) / framesContext->height) : 1.0f;
+
+    constBuf.sharpness = m_DecoderParams.sharpness / 100.0f;
 
     D3D11_SUBRESOURCE_DATA constData = {};
     constData.pSysMem = &constBuf;

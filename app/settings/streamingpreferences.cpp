@@ -53,6 +53,9 @@
 #define SER_KEEPAWAKE "keepawake"
 #define SER_LANGUAGE "language"
 #define SER_RENDERER "renderer"
+#define SER_SHARPNESS "videosharpness"
+#define SER_HQSCALING "hqscaling"
+#define SER_INTRAREFRESH "intrarefresh"
 #define SER_STREAMMIC "streammic"
 #define SER_MIC_CAPTURE_DEVICE "miccapturedevice"
 
@@ -156,6 +159,9 @@ void StreamingPreferences::reload()
     keepAwake = settings.value(SER_KEEPAWAKE, true).toBool();
     streamMicToHost = settings.value(SER_STREAMMIC, false).toBool();
     micCaptureDevice = settings.value(SER_MIC_CAPTURE_DEVICE, QString()).toString();
+    videoSharpness = qBound(0, settings.value(SER_SHARPNESS, 0).toInt(), 100);
+    highQualityScaling = settings.value(SER_HQSCALING, false).toBool();
+    enableIntraRefresh = settings.value(SER_INTRAREFRESH, false).toBool();
     enableHdr = settings.value(SER_HDR, false).toBool();
     captureSysKeysMode = static_cast<CaptureSysKeysMode>(settings.value(SER_CAPTURESYSKEYS,
                                                          static_cast<int>(CaptureSysKeysMode::CSK_OFF)).toInt());
@@ -401,6 +407,9 @@ void StreamingPreferences::save()
     settings.setValue(SER_KEEPAWAKE, keepAwake);
     settings.setValue(SER_STREAMMIC, streamMicToHost);
     settings.setValue(SER_MIC_CAPTURE_DEVICE, micCaptureDevice);
+    settings.setValue(SER_SHARPNESS, qBound(0, videoSharpness, 100));
+    settings.setValue(SER_HQSCALING, highQualityScaling);
+    settings.setValue(SER_INTRAREFRESH, enableIntraRefresh);
 }
 
 int StreamingPreferences::getDefaultBitrate(int width, int height, int fps, bool yuv444)

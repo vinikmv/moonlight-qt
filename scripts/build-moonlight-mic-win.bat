@@ -1,63 +1,63 @@
 @echo off
-rem moonlight-mic — Windows build script for client-pc
-rem Produces a standalone Moonlight.exe deployment in the local build dir.
+rem moonlight-mic - local Windows x64 release build (no MSI, no signing).
 rem
-rem Usage: run this bat from any directory; it locates its own source root.
-rem       The output lands in <build-dir>\moonlight-qt-x64-release\
+rem Produces a portable Moonlight folder and zip under <repo>\build\.
 rem
 rem Requirements:
-rem   - Qt 6.10.3 msvc2022_64 installed at C:\Qt\6.10.3\msvc2022_64\
-rem   - VS 2022 Community with C++ workload
+rem   - Qt 6.x msvc2022_64. Default: C:\Qt\6.12.1\msvc2022_64. Override with QT_DIR.
+rem   - Visual Studio 2022 (Community or Build Tools) with the C++ workload,
+rem     located automatically through vswhere.
+rem   - Prebuilt dependencies: run "pwsh .\setup-deps.ps1" once from the repo root.
+rem   - Optional: jom.exe on PATH or in JOM_DIR for parallel builds (falls back to nmake).
 rem
-rem DLL notes (Q2, 2026-05-03):
-rem   Stock Moonlight installer (6.1.0, Sept 2024) ships:
-rem     avcodec-61.dll, avutil-59.dll, libplacebo-349.dll, swscale-8.dll
-rem   This build ships newer upstream FFmpeg/libplacebo versions:
-rem     avcodec-62.dll, avutil-60.dll, libplacebo-360.dll, swscale-9.dll
-rem   dav1d.dll is present in both — AV1 decode works via D3D11VA hardware
-rem   acceleration on this machine (AMD Ryzen 5 6600H, Rembrandt RDNA2 iGPU).
-rem   The AV1 negotiation failure observed 2026-05-02 was on the Apollo host
-rem   side (our patched Apollo was not advertising AV1 support), not a missing
-rem   decoder library on the client side.
-rem   icuuc.dll: Qt's windeployqt copies it for ARM64 cross-builds; upstream
-rem   build-arch.bat deletes it for x64 (see line 238 in scripts\build-arch.bat).
-rem   We follow the same behaviour and delete it after windeployqt.
+rem Set DEBUG_MIC_AB_CAPTURE=1 to build with the debug mic A/B capture combo.
 
 setlocal enabledelayedexpansion
 
-rem Locate script/source root regardless of where the script is run from.
-rem %~dp0 resolves to the scripts\ directory; go one level up for the repo root.
 set SCRIPT_DIR=%~dp0
 set SOURCE_ROOT=%SCRIPT_DIR:~0,-1%
 for %%i in ("%SOURCE_ROOT%\..") do set SOURCE_ROOT=%%~fi
-
 echo Source root: %SOURCE_ROOT%
 
-set QT_PATH=C:\Qt\6.10.3\msvc2022_64\bin
+if not defined QT_DIR set QT_DIR=C:\Qt\6.12.1\msvc2022_64
+set QT_PATH=%QT_DIR%\bin
+if not exist "%QT_PATH%\qmake.exe" (
+    echo qmake.exe not found in %QT_PATH%. Set QT_DIR to your Qt msvc2022_64 folder.
+    exit /b 1
+)
 set PATH=%QT_PATH%;%PATH%
+if defined JOM_DIR set PATH=%JOM_DIR%;%PATH%
 
-echo Calling vcvarsall.bat for x64...
-call "C:\Program Files\Microsoft Visual Studio\2022\Community\VC\Auxiliary\Build\vcvarsall.bat" x64
+if not exist "%SOURCE_ROOT%\libs\windows\lib\x64\avcodec.lib" (
+    echo Prebuilt dependencies missing. Run: pwsh "%SOURCE_ROOT%\setup-deps.ps1"
+    exit /b 1
+)
+
+set VSWHERE="%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
+set VS_PATH=
+for /f "usebackq delims=" %%i in (`%VSWHERE% -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set VS_PATH=%%i
+if not defined VS_PATH (
+    echo Visual Studio with C++ tools not found.
+    exit /b 1
+)
+call "%VS_PATH%\VC\Auxiliary\Build\vcvarsall.bat" x64 >nul
 if errorlevel 1 (
     echo vcvarsall.bat failed
     exit /b 1
 )
+set VC_REDIST_DLL_PATH=
+for /f "usebackq delims=" %%i in (`%VSWHERE% -latest -products * -find VC\Redist\MSVC\*\x64\Microsoft.VC*.CRT`) do set VC_REDIST_DLL_PATH=%%i
 
-rem Build output dir. Override by setting MOONLIGHT_MIC_BUILD_ROOT in the environment.
-if not defined MOONLIGHT_MIC_BUILD_ROOT set MOONLIGHT_MIC_BUILD_ROOT=C:\moonlight-mic-build
-set BUILD_DIR=%MOONLIGHT_MIC_BUILD_ROOT%\moonlight-qt-x64-release
+set /p VERSION=<"%SOURCE_ROOT%\app\version.txt"
+set BUILD_DIR=%SOURCE_ROOT%\build\build-x64-release
+set DEPLOY_DIR=%SOURCE_ROOT%\build\deploy-x64-release
+set PACKAGE=%SOURCE_ROOT%\build\MoonlightMicPortable-x64-%VERSION%.zip
 if not exist "%BUILD_DIR%" mkdir "%BUILD_DIR%"
+if exist "%DEPLOY_DIR%" rmdir /s /q "%DEPLOY_DIR%"
+mkdir "%DEPLOY_DIR%"
 
-rem Optional debug-mic-ab-capture flag (A1, 2026-05-03):
-rem   set DEBUG_MIC_AB_CAPTURE=1 (any non-empty value) before invoking this
-rem   script to build with the debug A/B capture instrumentation enabled.
 set EXTRA_QMAKE_CONFIG=
-if defined DEBUG_MIC_AB_CAPTURE (
-    if not "%DEBUG_MIC_AB_CAPTURE%"=="" (
-        set EXTRA_QMAKE_CONFIG=CONFIG+=debug-mic-ab-capture
-        echo Debug feature ENABLED: DEBUG_MIC_AB_CAPTURE
-    )
-)
+if defined DEBUG_MIC_AB_CAPTURE set EXTRA_QMAKE_CONFIG=CONFIG+=debug-mic-ab-capture
 
 echo.
 echo qmake configure...
@@ -69,44 +69,46 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo.
-echo jom build (parallel)...
-"%SOURCE_ROOT%\scripts\jom.exe" release
-set RC=%errorlevel%
+where /q jom.exe
+if errorlevel 1 (
+    echo jom.exe not found, using nmake
+    set MAKE_CMD=nmake.exe
+) else (
+    set MAKE_CMD=jom.exe
+)
+echo Building with !MAKE_CMD!...
+!MAKE_CMD! release
+set RC=!errorlevel!
 popd
-
-if %RC% NEQ 0 (
-    echo jom failed with code %RC%
-    exit /b %RC%
+if !RC! NEQ 0 (
+    echo Build failed with code !RC!
+    exit /b !RC!
 )
 
 echo.
-echo Deploying Qt DLLs alongside Moonlight.exe...
-set DEPLOY_DIR=%BUILD_DIR%\app\release
-"%QT_PATH%\windeployqt.exe" --release --no-opengl-sw --no-compiler-runtime --no-sql --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types qmltooling,generic --no-ffmpeg --no-quickcontrols2fusion --no-quickcontrols2imagine --no-quickcontrols2universal --no-quickcontrols2fusionstyleimpl --no-quickcontrols2imaginestyleimpl --no-quickcontrols2universalstyleimpl --no-quickcontrols2windowsstyleimpl --no-quickcontrols2fluentwinui3styleimpl --qmldir "%SOURCE_ROOT%\app\gui" "%DEPLOY_DIR%\Moonlight.exe"
+echo Deploying...
+copy /Y "%BUILD_DIR%\app\release\Moonlight.exe" "%DEPLOY_DIR%\" >nul || exit /b 1
+"%QT_PATH%\windeployqt.exe" --dir "%DEPLOY_DIR%" --release --qmldir "%SOURCE_ROOT%\app\gui" --no-opengl-sw --no-compiler-runtime --no-sql --no-system-d3d-compiler --no-system-dxc-compiler --skip-plugin-types qmltooling,generic --no-ffmpeg --force-openssl --no-quickcontrols2fusion --no-quickcontrols2imagine --no-quickcontrols2universal --no-quickcontrols2fusionstyleimpl --no-quickcontrols2imaginestyleimpl --no-quickcontrols2universalstyleimpl --no-quickcontrols2windowsstyleimpl --no-quickcontrols2fluentwinui3styleimpl "%DEPLOY_DIR%\Moonlight.exe"
 if errorlevel 1 (
     echo windeployqt failed
     exit /b 1
 )
+for %%d in (Fusion Imagine Universal Windows FluentWinUI3) do if exist "%DEPLOY_DIR%\qml\QtQuick\Controls\%%d" rmdir /s /q "%DEPLOY_DIR%\qml\QtQuick\Controls\%%d"
+if exist "%DEPLOY_DIR%\qml\QtQuick\NativeStyle" rmdir /s /q "%DEPLOY_DIR%\qml\QtQuick\NativeStyle"
+if exist "%DEPLOY_DIR%\icuuc.dll" del /f /q "%DEPLOY_DIR%\icuuc.dll"
 
-rem Qt's windeployqt incorrectly deploys icuuc.dll on x64 builds;
-rem it is not needed on this platform and is absent from the stock installer.
-rem See upstream scripts\build-arch.bat line 238.
-if exist "%DEPLOY_DIR%\icuuc.dll" (
-    echo Removing icuuc.dll (not needed on x64, absent from stock installer^)...
-    del /f /q "%DEPLOY_DIR%\icuuc.dll"
-)
+copy /Y "%SOURCE_ROOT%\libs\windows\lib\x64\*.dll" "%DEPLOY_DIR%\" >nul || exit /b 1
+copy /Y "%BUILD_DIR%\AntiHooking\release\AntiHooking.dll" "%DEPLOY_DIR%\" >nul || exit /b 1
+copy /Y "%SOURCE_ROOT%\app\SDL_GameControllerDB\gamecontrollerdb.txt" "%DEPLOY_DIR%\" >nul || exit /b 1
+if defined VC_REDIST_DLL_PATH copy /Y "%VC_REDIST_DLL_PATH%\*.dll" "%DEPLOY_DIR%\" >nul
+rem Portable mode: settings are stored next to the executable.
+echo. > "%DEPLOY_DIR%\portable.dat"
 
-echo Copying third-party DLLs from libs\windows\lib\x64\...
-copy /Y "%SOURCE_ROOT%\libs\windows\lib\x64\*.dll" "%DEPLOY_DIR%\" >nul
-
-echo Copying AntiHooking.dll...
-copy /Y "%BUILD_DIR%\AntiHooking\release\AntiHooking.dll" "%DEPLOY_DIR%\" >nul
-
-echo Copying gamecontroller DB...
-copy /Y "%SOURCE_ROOT%\app\SDL_GameControllerDB\gamecontrollerdb.txt" "%DEPLOY_DIR%\" >nul
+if exist "%PACKAGE%" del /f /q "%PACKAGE%"
+powershell -NoProfile -Command "Compress-Archive -Path '%DEPLOY_DIR%\*' -DestinationPath '%PACKAGE%'"
 
 echo.
 echo BUILD SUCCESSFUL
-echo Moonlight.exe deployed to: %DEPLOY_DIR%\Moonlight.exe
+echo Folder: %DEPLOY_DIR%
+echo Zip:    %PACKAGE%
 exit /b 0

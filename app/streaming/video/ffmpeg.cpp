@@ -1003,6 +1003,14 @@ IFFmpegRenderer* FFmpegVideoDecoder::createHwAccelRenderer(const AVCodecHWConfig
         // DXVA2 appears in the hwaccel list before D3D11VA, so we only check for D3D11VA
         // on the first pass to ensure we prefer D3D11VA over DXVA2.
         case AV_HWDEVICE_TYPE_D3D11VA:
+#ifdef HAVE_LIBPLACEBO_VULKAN
+            // If the user explicitly selected Vulkan, skip D3D11VA on the first pass so
+            // Vulkan decoding with the libplacebo renderer gets a chance. D3D11VA is
+            // still used as the fallback on the second pass.
+            if (params->renderer == StreamingPreferences::RS_VULKAN) {
+                return nullptr;
+            }
+#endif
             return new D3D11VARenderer(pass);
 #endif
 #ifdef Q_OS_DARWIN
@@ -1063,6 +1071,10 @@ IFFmpegRenderer* FFmpegVideoDecoder::createHwAccelRenderer(const AVCodecHWConfig
         // Since DXVA2 is in the hwaccel list first, we'll first try to fall back
         // to that before giving D3D11VA another try as a last resort.
         case AV_HWDEVICE_TYPE_DXVA2:
+            if (params->renderer == StreamingPreferences::RS_VULKAN) {
+                // Fall back to D3D11VA rather than DXVA2 if Vulkan failed
+                return nullptr;
+            }
             return new DXVA2Renderer(pass);
         case AV_HWDEVICE_TYPE_D3D11VA:
             return new D3D11VARenderer(pass);

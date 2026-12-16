@@ -290,6 +290,10 @@ bool Session::chooseDecoder(StreamingPreferences::VideoDecoderSelection vds,
     params.testOnly = testOnly;
     params.vds = vds;
     params.renderer = renderer;
+    // chooseDecoder() is static, so read the image quality options from the global preferences
+    StreamingPreferences* qualityPrefs = StreamingPreferences::get();
+    params.sharpness = testOnly ? 0 : qBound(0, qualityPrefs->videoSharpness, 100);
+    params.highQualityScaling = !testOnly && qualityPrefs->highQualityScaling;
 
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                 "V-sync %s",
@@ -522,6 +526,11 @@ bool Session::populateDecoderProperties(SDL_Window* window)
     }
 
     m_VideoCallbacks.capabilities = decoder->getDecoderCapabilities();
+    if (m_Preferences->enableIntraRefresh) {
+        // Sunshine-based hosts will use intra refresh (rolling refresh) instead of
+        // full IDR frames, which avoids large bitrate spikes on loss recovery.
+        m_VideoCallbacks.capabilities |= CAPABILITY_INTRA_REFRESH;
+    }
     if (m_VideoCallbacks.capabilities & CAPABILITY_PULL_RENDERER) {
         // It is an error to pass a push callback when in pull mode
         m_VideoCallbacks.submitDecodeUnit = nullptr;

@@ -44,7 +44,7 @@ public:
     };
     Q_ENUM(VideoDecoderSelection)
 
-    // Mac only (for now)
+    // Mac and Windows (Windows supports RS_AUTO and RS_VULKAN)
     enum RendererSelection
     {
         RS_PROBE_ONLY = -1, // Only valid for probing decoder properties
@@ -154,6 +154,9 @@ public:
     Q_PROPERTY(bool backgroundGamepad MEMBER backgroundGamepad NOTIFY backgroundGamepadChanged)
     Q_PROPERTY(bool streamMicToHost MEMBER streamMicToHost NOTIFY streamMicToHostChanged)
     Q_PROPERTY(QString micCaptureDevice MEMBER micCaptureDevice NOTIFY micCaptureDeviceChanged)
+    Q_PROPERTY(int videoSharpness MEMBER videoSharpness NOTIFY videoSharpnessChanged)
+    Q_PROPERTY(bool highQualityScaling MEMBER highQualityScaling NOTIFY highQualityScalingChanged)
+    Q_PROPERTY(bool enableIntraRefresh MEMBER enableIntraRefresh NOTIFY enableIntraRefreshChanged)
     Q_PROPERTY(bool reverseScrollDirection MEMBER reverseScrollDirection NOTIFY reverseScrollDirectionChanged)
     Q_PROPERTY(bool swapFaceButtons MEMBER swapFaceButtons NOTIFY swapFaceButtonsChanged)
     Q_PROPERTY(bool keepAwake MEMBER keepAwake NOTIFY keepAwakeChanged)
@@ -193,6 +196,12 @@ public:
     bool keepAwake;
     bool streamMicToHost;
     QString micCaptureDevice;
+    // Luma sharpening strength applied by the renderer (0 = off, 100 = max)
+    int videoSharpness;
+    // Higher quality (more expensive) scaling and debanding in the libplacebo renderer
+    bool highQualityScaling;
+    // Ask the host encoder for intra refresh instead of periodic/recovery IDR frames
+    bool enableIntraRefresh;
     int packetSize;
     AudioConfig audioConfig;
     VideoCodecConfig videoCodecConfig;
@@ -243,6 +252,9 @@ signals:
     void keepAwakeChanged();
     void streamMicToHostChanged();
     void micCaptureDeviceChanged();
+    void videoSharpnessChanged();
+    void highQualityScalingChanged();
+    void enableIntraRefreshChanged();
     void languageChanged();
     void rendererSelectionChanged();
 

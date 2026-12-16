@@ -1743,12 +1743,18 @@ Flickable {
                     text: qsTr("Renderer")
                     font.pointSize: 12
                     wrapMode: Text.Wrap
-                    visible: SystemProperties.isDarwin
+                    visible: SystemProperties.isDarwin || Qt.platform.os === "windows"
                 }
 
                 AutoResizingComboBox {
                     // ignore setting the index at first, and actually set it when the component is loaded
                     Component.onCompleted: {
+                        if (!SystemProperties.isDarwin) {
+                            // Only Automatic (D3D11) and Vulkan (libplacebo) exist on Windows
+                            rendererListModel.remove(2, 2)
+                            rendererListModel.setProperty(1, "text", qsTr("Vulkan (libplacebo)"))
+                        }
+
                         var saved_rs = StreamingPreferences.rendererSelection
 
                         // Default to Automatic
@@ -1766,7 +1772,7 @@ Flickable {
                     }
 
                     id: rendererComboBox
-                    visible: SystemProperties.isDarwin
+                    visible: SystemProperties.isDarwin || Qt.platform.os === "windows"
                     textRole: "text"
                     model: ListModel {
                         id: rendererListModel
@@ -1791,6 +1797,72 @@ Flickable {
                     onActivated : {
                         StreamingPreferences.rendererSelection = rendererListModel.get(currentIndex).val
                     }
+                }
+
+                CheckBox {
+                    id: highQualityScalingCheck
+                    width: parent.width
+                    text: qsTr("High quality scaling and debanding (Vulkan renderer)")
+                    font.pointSize: 12
+                    visible: SystemProperties.isDarwin || Qt.platform.os !== "windows" || StreamingPreferences.rendererSelection === StreamingPreferences.RS_VULKAN
+
+                    checked: StreamingPreferences.highQualityScaling
+                    onCheckedChanged: {
+                        StreamingPreferences.highQualityScaling = checked
+                    }
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 5000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Uses sharper upscaling and removes color banding when the libplacebo (Vulkan) renderer is active. Uses more GPU power.")
+                }
+
+                Label {
+                    width: parent.width
+                    id: sharpnessTitle
+                    text: StreamingPreferences.videoSharpness > 0 ?
+                              qsTr("Sharpening: %1%").arg(StreamingPreferences.videoSharpness) :
+                              qsTr("Sharpening: Off")
+                    font.pointSize: 12
+                    wrapMode: Text.Wrap
+                    visible: Qt.platform.os === "windows" && StreamingPreferences.rendererSelection !== StreamingPreferences.RS_VULKAN
+                }
+
+                Slider {
+                    id: sharpnessSlider
+                    visible: Qt.platform.os === "windows" && StreamingPreferences.rendererSelection !== StreamingPreferences.RS_VULKAN
+                    width: parent.width
+                    from: 0
+                    to: 100
+                    stepSize: 5
+                    snapMode: Slider.SnapAlways
+                    value: StreamingPreferences.videoSharpness
+
+                    onMoved: {
+                        StreamingPreferences.videoSharpness = value
+                    }
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 5000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Contrast adaptive sharpening of the video picture (Direct3D 11 renderer). Helps offset softness from video compression and scaling.")
+                }
+
+                CheckBox {
+                    id: intraRefreshCheck
+                    width: parent.width
+                    text: qsTr("Use intra refresh (Experimental)")
+                    font.pointSize: 12
+
+                    checked: StreamingPreferences.enableIntraRefresh
+                    onCheckedChanged: {
+                        StreamingPreferences.enableIntraRefresh = checked
+                    }
+
+                    ToolTip.delay: 1000
+                    ToolTip.timeout: 5000
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Asks the host to refresh the picture gradually instead of sending full keyframes, which avoids bitrate spikes and stutter on Wi-Fi. Requires host and encoder support.")
                 }
 
                 CheckBox {

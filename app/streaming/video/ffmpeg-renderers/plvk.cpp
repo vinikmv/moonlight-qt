@@ -580,6 +580,17 @@ bool PlVkRenderer::initialize(PDECODER_PARAMETERS params)
         return false;
     }
 
+    if (params->highQualityScaling) {
+        // EWA Lanczos (sharp) upscaling, debanding, sigmoidized scaling and HDR peak detection.
+        // This costs more GPU time but noticeably improves scaled and low-bitrate streams.
+        m_RenderParams = &pl_render_high_quality_params;
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "Using libplacebo high quality rendering parameters");
+    }
+    else {
+        m_RenderParams = &pl_render_fast_params;
+    }
+
 #ifdef PLVK_USE_EARLY_RENDER_TO_WAIT
     SDL_Surface *emptySurface = SDL_CreateRGBSurfaceWithFormat(0, 1, 1, 0, SDL_PIXELFORMAT_ARGB8888);
     if (emptySurface == nullptr) {
@@ -1117,7 +1128,7 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
     // Render the video image and overlays into the swapchain buffer
     targetFrame.num_overlays = (int)overlays.size();
     targetFrame.overlays = overlays.data();
-    if (!pl_render_image(m_Renderer, &mappedFrame, &targetFrame, &pl_render_fast_params)) {
+    if (!pl_render_image(m_Renderer, &mappedFrame, &targetFrame, m_RenderParams)) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                      "pl_render_image() failed");
         // NB: We must fallthrough to call pl_swapchain_submit_frame()
