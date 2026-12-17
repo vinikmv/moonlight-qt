@@ -53,5 +53,5 @@ unix:!macx {
 macx:!disable-prebuilts {
     INCLUDEPATH += $$PWD/../libs/mac/include $$PWD/../libs/mac/include/SDL2
     LIBS += -L$$PWD/../libs/mac/lib
-    LIBS += -lopus -lSDL2
+    LIBS += -lopus.0 -lSDL2
 }
