@@ -17,8 +17,6 @@ SOURCES += \
     tst_toggle_persistence.cpp \
     tst_gate_logic.cpp \
     tst_mic_lifecycle.cpp \
-    stub_limelight.cpp \
-    gate_helper_impl.cpp \
     ../app/streaming/audio/MicAudioSender.cpp
 
 HEADERS += \
