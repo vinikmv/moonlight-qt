@@ -177,6 +177,9 @@ public:
     virtual bool initialize(PDECODER_PARAMETERS params) = 0;
     virtual bool prepareDecoderContext(AVCodecContext* context, AVDictionary** options) = 0;
 
+    // Called on the decoder thread before a frame enters the pacing queue.
+    virtual void captureDecodeBoundary(AVFrame*) {}
+
     // Synchronized via the render lock
     // NOT synchronized with notifyOverlayUpdated()
     virtual void renderFrame(AVFrame* frame) = 0;

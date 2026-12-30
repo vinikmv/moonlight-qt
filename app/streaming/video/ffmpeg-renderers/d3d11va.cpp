@@ -2,6 +2,7 @@
 #include <initguid.h>
 
 #include "d3d11va.h"
+#include "d3d11bindpolicy.h"
 #include "dxutil.h"
 #include "path.h"
 #include "utils.h"
@@ -433,14 +434,13 @@ bool D3D11VARenderer::createDeviceByAdapterIndex(int adapterIndex, bool* adapter
                     "Using D3D11VA_FORCE_BIND to override default bind/copy logic");
     }
     else {
-        // Skip copying to our own internal texture on Intel GPUs due to
-        // significant performance impact of the extra copy. See:
-        // https://github.com/moonlight-stream/moonlight-qt/issues/1304
-        //
-        // Also bind SRVs as this improves render times by about 2x on
-        // my Ryzen 3300U system.
-        m_BindDecoderOutputTextures = adapterDesc.VendorId == 0x8086 ||
-                                      separateDevices;
+        // Preserve existing Intel/separate-device binding; avoid the extra
+        // full-frame copy on eligible single-device streams only at 4K+.
+        m_BindDecoderOutputTextures = d3d11ShouldBindDecoderOutputTextures(
+            adapterDesc.VendorId == 0x8086, separateDevices,
+            m_FenceType != SupportedFenceType::None ||
+                featureLevel >= D3D_FEATURE_LEVEL_11_1,
+            m_DecoderParams.width, m_DecoderParams.height);
     }
 
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -1031,6 +1031,18 @@ void D3D11VARenderer::bindColorConversion(bool frameChanged, AVFrame* frame)
     }
 }
 
+void D3D11VARenderer::captureDecodeBoundary(AVFrame* frame)
+{
+    // The queued AVFrame holds its texture slice until the pacer releases it.
+    const auto slice = reinterpret_cast<uintptr_t>(frame->data[1]);
+    if (slice >= m_DecodeBoundaries.size()) return;
+
+    lockContext(this);
+    const UINT64 value = m_D2RFenceValue++;
+    m_DecodeBoundaries[slice] = SUCCEEDED(m_DecodeDeviceContext->Signal(m_DecodeD2RFence.Get(), value)) ? value : 0;
+    unlockContext(this);
+}
+
 void D3D11VARenderer::renderVideo(AVFrame* frame)
 {
     // Insert a fence to force the render context to wait for the decode context to finish writing
@@ -1038,11 +1050,22 @@ void D3D11VARenderer::renderVideo(AVFrame* frame)
         SDL_assert(m_DecodeD2RFence);
         SDL_assert(m_RenderD2RFence);
 
+        const auto slice = reinterpret_cast<uintptr_t>(frame->data[1]);
         lockContext(this);
-        if (SUCCEEDED(m_DecodeDeviceContext->Signal(m_DecodeD2RFence.Get(), m_D2RFenceValue))) {
-            m_RenderDeviceContext->Wait(m_RenderD2RFence.Get(), m_D2RFenceValue++);
+        UINT64 boundary = slice < m_DecodeBoundaries.size() ? m_DecodeBoundaries[slice] : 0;
+        if (!boundary) {
+            // Retain the late signal path if the decoder could not record the fence.
+            const UINT64 value = m_D2RFenceValue++;
+            if (SUCCEEDED(m_DecodeDeviceContext->Signal(m_DecodeD2RFence.Get(), value))) boundary = value;
         }
         unlockContext(this);
+        if (!boundary || FAILED(m_RenderDeviceContext->Wait(m_RenderD2RFence.Get(), boundary))) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "D3D11 decode fence failed");
+            SDL_Event event = {};
+            event.type = SDL_RENDER_DEVICE_RESET;
+            SDL_PushEvent(&event);
+            return;
+        }
     }
 
     UINT srvIndex;
@@ -1820,6 +1843,9 @@ bool D3D11VARenderer::setupFrameRenderingResources(AVHWFramesContext* framesCont
     D3D11_TEXTURE2D_DESC textureDesc;
     m_RenderSharedTextureArray->GetDesc(&textureDesc);
     m_TextureFormat = textureDesc.Format;
+    if (m_DecodeDevice != m_RenderDevice) {
+        m_DecodeBoundaries.assign(textureDesc.ArraySize, 0);
+    }
 
     if (m_BindDecoderOutputTextures) {
         // Create SRVs for all textures in the decoder pool
