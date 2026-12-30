@@ -569,7 +569,7 @@ bool Session::populateDecoderProperties(SDL_Window* window)
 
 Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *preferences)
     : m_Preferences(preferences ? preferences : StreamingPreferences::get()),
-      m_RequestedVideo(m_Preferences->videoSettingsForApp(preferences ? QString() : computer->uuid, app.id)),
+      m_UseGameProfile(!preferences),
       m_IsFullScreen(m_Preferences->windowMode != StreamingPreferences::WM_WINDOWED || !WMUtils::isRunningDesktopEnvironment()),
       m_Computer(computer),
       m_App(app),
@@ -603,6 +603,9 @@ Session::~Session()
 bool Session::initialize(QQuickWindow* qtWindow)
 {
     m_QtWindow = qtWindow;
+    const int refreshHz = qtWindow && qtWindow->screen() ? qRound(qtWindow->screen()->refreshRate()) : 0;
+    m_RequestedVideo = m_Preferences->videoSettingsForApp(m_UseGameProfile ? m_Computer->uuid : QString(),
+                                                          m_App.id, refreshHz);
 
 #ifdef Q_OS_DARWIN
     if (qEnvironmentVariableIntValue("I_WANT_BUGGY_FULLSCREEN") == 0) {

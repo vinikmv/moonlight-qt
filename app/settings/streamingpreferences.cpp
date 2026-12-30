@@ -131,6 +131,8 @@ void StreamingPreferences::reload()
     width = settings.value(SER_WIDTH, 1920).toInt();
     height = settings.value(SER_HEIGHT, 1080).toInt();
     fps = settings.value(SER_FPS, 60).toInt();
+    fpsMode = settings.value("fpsmode", 0).toInt();
+    if (fpsMode < 0 || fpsMode > 2) fpsMode = 0;
     enableYUV444 = settings.value(SER_YUV444, false).toBool();
     bitrateKbps = settings.value(SER_BITRATE, getDefaultBitrate(width, height, fps, enableYUV444)).toInt();
     unlockBitrate = settings.value(SER_UNLOCK_BITRATE, false).toBool();
@@ -369,6 +371,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_WIDTH, width);
     settings.setValue(SER_HEIGHT, height);
     settings.setValue(SER_FPS, fps);
+    settings.setValue("fpsmode", fpsMode);
     settings.setValue(SER_BITRATE, bitrateKbps);
     settings.setValue(SER_UNLOCK_BITRATE, unlockBitrate);
     settings.setValue(SER_AUTOADJUSTBITRATE, autoAdjustBitrate);
@@ -515,14 +518,24 @@ void StreamingPreferences::saveAppVideoOverrides(const QString& hostUuid, int ap
     else settings.setValue(key, validated);
 }
 
-StreamingPreferences::StreamVideoSettings StreamingPreferences::videoSettingsForApp(const QString& hostUuid, int appId) const
+StreamingPreferences::StreamVideoSettings StreamingPreferences::videoSettingsForApp(const QString& hostUuid, int appId, int refreshHz) const
 {
     const auto overrides = appVideoOverrides(hostUuid, appId);
-    return {
+    StreamVideoSettings video {
         overrides.value(QStringLiteral("resolution"), QSize(width, height)).toSize(),
         overrides.value(QStringLiteral("fps"), fps).toInt(),
         overrides.value(QStringLiteral("bitrateKbps"), bitrateKbps).toInt(),
         overrides.value(QStringLiteral("hdr"), enableHdr).toBool(),
         overrides.contains(QStringLiteral("bitrateKbps")),
     };
+    // Explicit game rates and command-line sessions keep their requested FPS.
+    if (!hostUuid.isEmpty() && !overrides.contains("fps") && fpsMode && refreshHz >= 11 && refreshHz <= 1000) {
+        // Nonary VrrRatePolicy rounds the below-refresh recommendation down.
+        video.fps = fpsMode == 1 ? refreshHz : refreshHz * (3600 - refreshHz) / 3600;
+        if (autoAdjustBitrate && !video.bitrateOverridden && video.fps != fps) {
+            video.bitrateKbps = qBound(500, getDefaultBitrate(video.resolution.width(), video.resolution.height(),
+                                                             video.fps, enableYUV444), unlockBitrate ? 500000 : 150000);
+        }
+    }
+    return video;
 }

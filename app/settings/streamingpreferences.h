@@ -26,7 +26,7 @@ public:
 
     Q_INVOKABLE QVariantMap appVideoOverrides(const QString& hostUuid, int appId) const;
     Q_INVOKABLE void saveAppVideoOverrides(const QString& hostUuid, int appId, const QVariantMap& overrides);
-    StreamVideoSettings videoSettingsForApp(const QString& hostUuid, int appId) const;
+    StreamVideoSettings videoSettingsForApp(const QString& hostUuid, int appId, int refreshHz = 0) const;
 
     Q_INVOKABLE void save();
 
@@ -135,6 +135,7 @@ public:
 
     Q_PROPERTY(int width MEMBER width NOTIFY displayModeChanged)
     Q_PROPERTY(int height MEMBER height NOTIFY displayModeChanged)
+    Q_PROPERTY(int fpsMode MEMBER fpsMode NOTIFY displayModeChanged)
     Q_PROPERTY(int fps MEMBER fps NOTIFY displayModeChanged)
     Q_PROPERTY(int bitrateKbps MEMBER bitrateKbps NOTIFY bitrateChanged)
     Q_PROPERTY(bool unlockBitrate MEMBER unlockBitrate NOTIFY unlockBitrateChanged)
@@ -184,6 +185,7 @@ public:
     int width;
     int height;
     int fps;
+    int fpsMode; // 0 manual, 1 display, 2 below refresh
     int bitrateKbps;
     bool unlockBitrate;
     bool autoAdjustBitrate;

@@ -21,6 +21,8 @@ private slots:
         prefs->enableHdr = true;
         prefs->fps = 60;
         prefs->bitrateKbps = 20000;
+        QCOMPARE(prefs->fpsMode, 0);
+        prefs->fpsMode = 2;
         prefs->save();
 
         prefs->saveAppVideoOverrides("pc1", 7, {{"resolution", QSize(2560, 1440)},
@@ -30,6 +32,16 @@ private slots:
         prefs->reload();
         QVERIFY(prefs->streamMicToHost);
         QCOMPARE(prefs->micCaptureDevice, QString("Test device"));
+        QCOMPARE(prefs->fpsMode, 2);
+        QCOMPARE(prefs->videoSettingsForApp("pc1", 7, 144).fps, 120);
+        QCOMPARE(prefs->videoSettingsForApp("pc1", 8, 120).fps, 116);
+        QCOMPARE(prefs->videoSettingsForApp("pc1", 8, 144).fps, 138);
+        QCOMPARE(prefs->videoSettingsForApp(QString(), 7, 144).fps, 60);
+        QCOMPARE(prefs->videoSettingsForApp("pc1", 8, 0).fps, 60);
+        prefs->fpsMode = 1;
+        QCOMPARE(prefs->videoSettingsForApp("pc1", 8, 144).fps, 144);
+        prefs->autoAdjustBitrate = false;
+        QCOMPARE(prefs->videoSettingsForApp("pc1", 8, 144).bitrateKbps, 20000);
         prefs->bitrateKbps = 35000;
         const auto game = prefs->videoSettingsForApp("pc1", 7);
         QCOMPARE(game.resolution, QSize(2560, 1440));

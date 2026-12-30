@@ -652,6 +652,7 @@ Flickable {
                         }
 
                         id: fpsComboBox
+                        enabled: StreamingPreferences.fpsMode === 0
                         maximumWidth: parent.width / 2
                         textRole: "text"
                         // ::onActivated must be used, as it only listens for when the index is changed by a human
@@ -664,6 +665,17 @@ Flickable {
                             }
                         }
                     }
+                }
+
+                AutoResizingComboBox {
+                    maximumWidth: parent.width
+                    Accessible.name: qsTr("Frame rate at launch")
+                    Component.onCompleted: recalculateWidth()
+                    model: [qsTr("Manual FPS"), qsTr("Match display refresh"), qsTr("Below refresh for VRR")]
+                    currentIndex: StreamingPreferences.fpsMode
+                    onActivated: StreamingPreferences.fpsMode = currentIndex
+                    ToolTip.visible: hovered
+                    ToolTip.text: qsTr("Uses the launch display. Explicit game FPS takes priority. This does not enable VRR.")
                 }
 
                 Label {
