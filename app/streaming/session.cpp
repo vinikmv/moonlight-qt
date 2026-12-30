@@ -2012,6 +2012,7 @@ void Session::exec()
     SDL_SetHint(SDL_HINT_TIMER_RESOLUTION, "1");
 
     int currentDisplayIndex = SDL_GetWindowDisplayIndex(m_Window);
+    int decoderDisplayHz = 0;
 
     // Now that we're about to stream, any SDL_QUIT event is expected
     // unless it comes from the connection termination callback where
@@ -2161,7 +2162,7 @@ void Session::exec()
             // us to start drawing on the screen even while our window is minimized. Minimizing on Windows also
             // moves the window to -32000, -32000 which can cause a false window display index change. Avoid
             // that whole mess by never recreating the decoder if we're minimized.
-            else if (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_MINIMIZED) {
+            if (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_MINIMIZED) {
                 break;
             }
 #endif
@@ -2208,6 +2209,10 @@ void Session::exec()
                                     "Forcing renderer recreation due to refresh rate change between displays");
                         forceRecreation = true;
                     }
+                }
+                else {
+                    // A resize or display event may change refresh even on the same monitor.
+                    forceRecreation = decoderDisplayHz != StreamUtils::getDisplayRefreshRate(m_Window);
                 }
 
                 if (!forceRecreation && m_VideoDecoder->notifyWindowChanged(&windowChangeInfo)) {
@@ -2265,9 +2270,9 @@ void Session::exec()
                 // If the stream exceeds the display refresh rate (plus some slack),
                 // forcefully disable V-sync to allow the stream to render faster
                 // than the display.
-                int displayHz = StreamUtils::getDisplayRefreshRate(m_Window);
+                decoderDisplayHz = StreamUtils::getDisplayRefreshRate(m_Window);
                 bool enableVsync = m_Preferences->enableVsync;
-                if (displayHz + 5 < m_StreamConfig.fps) {
+                if (decoderDisplayHz + 5 < m_StreamConfig.fps) {
                     SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                                 "Disabling V-sync because refresh rate limit exceeded");
                     enableVsync = false;
