@@ -726,7 +726,7 @@ bool FFmpegVideoDecoder::completeInitialization(const AVCodec* decoder, enum AVP
             m_NeedsSpsFixup = false;
         }
 
-        m_Pacer = new Pacer(m_FrontendRenderer, &m_ActiveWndVideoStats);
+        m_Pacer = new Pacer(m_FrontendRenderer);
         if (!m_Pacer->initialize(params->window, params->frameRate,
                                  params->enableFramePacing || (params->enableVsync && (m_FrontendRenderer->getRendererAttributes() & RENDERER_ATTRIBUTE_FORCE_PACING)))) {
             return false;
@@ -955,6 +955,21 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
         return total ? QByteArray::number(100.0 * count / total, 'f', 2) + "%" : QByteArray("N/A");
     };
     const auto cadence = m_IncomingFrameTiming.score();
+    const auto peaks = m_RenderHistory.percentiles();
+    const auto peakText = peaks.p99 ? QByteArray::number(peaks.p95 / 1000., 'f', 2) + " / " +
+                                     QByteArray::number(peaks.p99 / 1000., 'f', 2) + " ms" : QByteArray("N/A");
+    QByteArray localTime("N/A");
+    const char* warning = "";
+    if (stats.receivedFrames && stats.timedDecodeFrames && stats.renderedFrames && m_StreamFps > 0) {
+        const double assembly = double(stats.totalReassemblyTimeUs) / stats.receivedFrames;
+        const double decode = double(stats.totalDecodeWaitUs + stats.totalDecodeTimeUs) / stats.timedDecodeFrames;
+        const double queue = double(stats.totalPacerTimeUs) / stats.renderedFrames;
+        const double render = double(stats.totalRenderTimeUs) / stats.renderedFrames;
+        localTime = QByteArray::number((assembly + decode + queue + render) / 1000., 'f', 2) + " ms";
+        const double budget = 1000000. / m_StreamFps;
+        if (decode > budget) warning = "High decoder delay (over one frame)\n";
+        else if (queue > budget * 2) warning = "Long presentation queue (over two frames)\n";
+    }
     const auto rtt = stats.lastRtt ? QByteArray::number(stats.lastRtt) + " ms (variance: " +
                                      QByteArray::number(stats.lastRttVariance) + " ms)" : QByteArray("N/A");
 
@@ -963,18 +978,24 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
                    "Missing incoming frames (estimated): %s\n"
                    "Frames dropped by client pacer: %s\n"
                    "Average network latency: %s\n"
+                   "Frame reassembly: %s\n"
                    "Average wait before decoding: %s\n"
                    "Average decoding time: %s\n"
                    "Average frame queue delay: %s\n"
-                   "Average rendering time (including monitor V-sync latency): %s\n",
+                   "Rendering time (including V-Sync): %s\n"
+                   "Local pipeline (est., excludes display): %s\n"
+                   "Render interval P95 / P99: %s\n%s"
+                   "Interval (green) / queue (blue) - line = 1 frame\n",
                    cadence ? (QByteArray::number(*cadence, 'f', 1) + "%").constData() : "N/A",
                    percent(stats.networkDroppedFrames, stats.totalFrames).constData(),
                    percent(stats.pacerDroppedFrames, stats.decodedFrames).constData(),
                    rtt.constData(),
+                   average(stats.totalReassemblyTimeUs, stats.receivedFrames).constData(),
                    average(stats.totalDecodeWaitUs, stats.timedDecodeFrames).constData(),
                    average(stats.totalDecodeTimeUs, stats.timedDecodeFrames).constData(),
                    average(stats.totalPacerTimeUs, stats.renderedFrames).constData(),
-                   average(stats.totalRenderTimeUs, stats.renderedFrames).constData());
+                   average(stats.totalRenderTimeUs, stats.renderedFrames).constData(),
+                   localTime.constData(), peakText.constData(), warning);
     SDL_assert(ret >= 0 && ret < length - offset);
 }
 
@@ -2163,6 +2184,7 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
 
     // Flip stats windows roughly every second
     if (LiGetMicroseconds() > m_ActiveWndVideoStats.measurementStartUs + 1000000) {
+        m_Pacer->takeStats(m_ActiveWndVideoStats, m_RenderHistory);
         // Update overlay stats if it's enabled
         if (Session::get()->getOverlayManager().isOverlayEnabled(Overlay::OverlayDebug)) {
             VIDEO_STATS lastTwoWndStats = {};
@@ -2172,7 +2194,7 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
             stringifyVideoStats(lastTwoWndStats,
                                 Session::get()->getOverlayManager().getOverlayText(Overlay::OverlayDebug),
                                 Session::get()->getOverlayManager().getOverlayMaxTextLength());
-            Session::get()->getOverlayManager().setOverlayTextUpdated(Overlay::OverlayDebug);
+            Session::get()->getOverlayManager().setOverlayTextUpdated(Overlay::OverlayDebug, &m_RenderHistory, m_StreamFps);
         }
 
         // Accumulate these values into the global stats

@@ -243,6 +243,7 @@ HEADERS += \
     path.h \
     settings/mappingmanager.h \
     gui/sdlgamepadkeynavigation.h \
+    streaming/video/framehistory.h \
     streaming/video/overlaymanager.h \
     backend/systemproperties.h
 

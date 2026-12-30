@@ -125,6 +125,7 @@ private:
     int m_FramesIn;
     int m_FramesOut;
 
+    FrameHistory m_RenderHistory;
     IncomingFrameTiming m_IncomingFrameTiming;
     uint32_t m_LastFrameNumber;
     int m_StreamFps;

@@ -722,6 +722,26 @@
 <context>
     <name>SettingsView</name>
     <message>
+        <source>Frame rate at launch</source>
+        <translation>FPS ao iniciar</translation>
+    </message>
+    <message>
+        <source>Manual FPS</source>
+        <translation>FPS manual</translation>
+    </message>
+    <message>
+        <source>Match display refresh</source>
+        <translation>Usar frequência do monitor</translation>
+    </message>
+    <message>
+        <source>Below refresh for VRR</source>
+        <translation>Abaixo da frequência para VRR</translation>
+    </message>
+    <message>
+        <source>Uses the launch display. Explicit game FPS takes priority. This does not enable VRR.</source>
+        <translation>Usa o monitor de início da sessão. O FPS definido por jogo tem prioridade. Esta opção não ativa o VRR.</translation>
+    </message>
+    <message>
         <location filename="../gui/SettingsView.qml" line="13"/>
         <source>Settings</source>
         <translation>Configurações</translation>

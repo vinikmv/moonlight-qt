@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../decoder.h"
+#include "../../framehistory.h"
 #include "../renderer.h"
 
 #include <QQueue>
@@ -32,7 +33,8 @@ public:
 class Pacer
 {
 public:
-    Pacer(IFFmpegRenderer* renderer, PVIDEO_STATS videoStats);
+    explicit Pacer(IFFmpegRenderer* renderer);
+    void takeStats(VIDEO_STATS& stats, FrameHistory& history);
 
     ~Pacer();
 
@@ -59,8 +61,8 @@ private:
 
     QQueue<AVFrame*> m_RenderQueue;
     QQueue<AVFrame*> m_PacingQueue;
-    QQueue<int> m_PacingQueueHistory;
-    QQueue<int> m_RenderQueueHistory;
+    QueueHistory m_PacingQueueHistory;
+    QueueHistory m_RenderQueueHistory;
     QMutex m_FrameQueueLock;
     QWaitCondition m_RenderQueueNotEmpty;
     QWaitCondition m_PacingQueueNotEmpty;
@@ -75,6 +77,7 @@ private:
     IFFmpegRenderer* m_VsyncRenderer;
     int m_MaxVideoFps;
     int m_DisplayFps;
-    PVIDEO_STATS m_VideoStats;
+    VIDEO_STATS m_VideoStats{};
+    FrameHistory m_History;
     int m_RendererAttributes;
 };

@@ -85,12 +85,12 @@ SDL_Surface* OverlayManager::getUpdatedOverlaySurface(OverlayType type)
     return (SDL_Surface*)SDL_AtomicSetPtr((void**)&m_Overlays[type].surface, nullptr);
 }
 
-void OverlayManager::setOverlayTextUpdated(OverlayType type)
+void OverlayManager::setOverlayTextUpdated(OverlayType type, const FrameHistory* history, int fps)
 {
     // Only update the overlay state if it's enabled. If it's not enabled,
     // the renderer has already been notified by setOverlayState().
     if (m_Overlays[type].enabled) {
-        notifyOverlayUpdated(type);
+        notifyOverlayUpdated(type, history, fps);
     }
 }
 
@@ -121,7 +121,37 @@ void OverlayManager::setOverlayRenderer(IOverlayRenderer* renderer)
     m_Renderer = renderer;
 }
 
-void OverlayManager::notifyOverlayUpdated(OverlayType type)
+static SDL_Surface* appendTimingGraph(SDL_Surface* text, const FrameHistory& history, int fps)
+{
+    constexpr int laneHeight = 38;
+    SDL_Surface* surface = SDL_CreateRGBSurfaceWithFormat(0, text->w, text->h + laneHeight * 2,
+                                                         32, SDL_PIXELFORMAT_ARGB8888);
+    if (!surface) return text;
+    SDL_SetSurfaceBlendMode(text, SDL_BLENDMODE_NONE);
+    SDL_BlitSurface(text, nullptr, surface, nullptr);
+    const int step = SDL_max(1, text->w / int(FrameHistory::Capacity));
+    const auto green = SDL_MapRGB(surface->format, 75, 224, 154);
+    const auto blue = SDL_MapRGB(surface->format, 90, 182, 255);
+    const auto spike = SDL_MapRGB(surface->format, 255, 151, 63);
+    for (int lane = 0; lane < 2; ++lane) {
+        const int top = text->h + laneHeight * lane;
+        SDL_Rect rect = {0, top, text->w, laneHeight};
+        SDL_FillRect(surface, &rect, SDL_MapRGBA(surface->format, 13, 21, 32, 205));
+        for (unsigned age = 0; age < history.count; ++age) {
+            const auto sample = history.recent(age);
+            const double periods = (lane ? sample.queueUs : sample.intervalUs) * (fps / 1000000.);
+            const int height = qBound(0, int(periods * 17 + 0.5), laneHeight - 2);
+            rect = {text->w - (int(age) + 1) * step, top + laneHeight - height, step, height};
+            SDL_FillRect(surface, &rect, periods > 1.5 ? spike : (lane ? blue : green));
+        }
+        rect = {0, top + laneHeight - 17, text->w, 1};
+        SDL_FillRect(surface, &rect, SDL_MapRGB(surface->format, 225, 225, 225));
+    }
+    SDL_FreeSurface(text);
+    return surface;
+}
+
+void OverlayManager::notifyOverlayUpdated(OverlayType type, const FrameHistory* history, int fps)
 {
     QReadLocker lock(&m_OverlayRendererLock);
 
@@ -151,18 +181,15 @@ void OverlayManager::notifyOverlayUpdated(OverlayType type)
         }
     }
 
-    // Exchange the old surface with the new one
-    SDL_Surface* oldSurface = (SDL_Surface*)SDL_AtomicSetPtr(
-        (void**)&m_Overlays[type].surface,
-        m_Overlays[type].enabled ?
-            // The _Wrapped variant is required for line breaks to work
-            RenderTextOutlinedWrapped(m_Overlays[type].font,
-                                      m_Overlays[type].text,
-                                      m_Overlays[type].color,
-                                      {0, 0, 0, 255},
-                                      4,
-                                      1024)
-            : nullptr);
+    SDL_Surface* surface = nullptr;
+    if (m_Overlays[type].enabled) {
+        surface = RenderTextOutlinedWrapped(m_Overlays[type].font, m_Overlays[type].text,
+                                            m_Overlays[type].color, {0, 0, 0, 255}, 4, 1024);
+        if (surface && history && history->count && fps > 0) {
+            surface = appendTimingGraph(surface, *history, fps);
+        }
+    }
+    auto oldSurface = static_cast<SDL_Surface*>(SDL_AtomicSetPtr((void**)&m_Overlays[type].surface, surface));
 
     // Notify the renderer
     m_Renderer->notifyOverlayUpdated(type);

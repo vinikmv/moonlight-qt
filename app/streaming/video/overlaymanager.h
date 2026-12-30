@@ -4,6 +4,7 @@
 #include <QReadWriteLock>
 
 #include "SDL_compat.h"
+#include "framehistory.h"
 #include <SDL_ttf.h>
 
 namespace Overlay {
@@ -32,7 +33,7 @@ public:
     char* getOverlayText(OverlayType type);
     void updateOverlayText(OverlayType type, const char* text);
     int getOverlayMaxTextLength();
-    void setOverlayTextUpdated(OverlayType type);
+    void setOverlayTextUpdated(OverlayType type, const FrameHistory* history = nullptr, int fps = 0);
     void setOverlayState(OverlayType type, bool enabled);
     SDL_Color getOverlayColor(OverlayType type);
     int getOverlayFontSize(OverlayType type);
@@ -41,7 +42,7 @@ public:
     void setOverlayRenderer(IOverlayRenderer* renderer);
 
 private:
-    void notifyOverlayUpdated(OverlayType type);
+    void notifyOverlayUpdated(OverlayType type, const FrameHistory* history = nullptr, int fps = 0);
     SDL_Surface* RenderTextOutlinedWrapped(TTF_Font* font, const char* text, SDL_Color textColor, SDL_Color outlineColor, int outlineWidth, int wrapWidth);
 
     struct {

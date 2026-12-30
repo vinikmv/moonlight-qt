@@ -33,7 +33,7 @@ static_assert(PACER_MAX_OUTSTANDING_FRAMES == MAX_QUEUED_FRAMES + 2,
 // V-sync happens.
 #define TIMER_SLACK_MS 3
 
-Pacer::Pacer(IFFmpegRenderer* renderer, PVIDEO_STATS videoStats) :
+Pacer::Pacer(IFFmpegRenderer* renderer) :
     m_RenderThread(nullptr),
     m_VsyncThread(nullptr),
     m_DeferredFreeFrame(nullptr),
@@ -42,8 +42,7 @@ Pacer::Pacer(IFFmpegRenderer* renderer, PVIDEO_STATS videoStats) :
     m_VsyncSource(nullptr),
     m_VsyncRenderer(renderer),
     m_MaxVideoFps(0),
-    m_DisplayFps(0),
-    m_VideoStats(videoStats)
+    m_DisplayFps(0)
 {
 
 }
@@ -241,21 +240,9 @@ void Pacer::handleVsync(int timeUntilNextVsyncMillis)
     // frame history to drop frames only if consistently above the
     // one queued frame mark.
     if (m_MaxVideoFps >= m_DisplayFps) {
-        for (int queueHistoryEntry : std::as_const(m_PacingQueueHistory)) {
-            if (queueHistoryEntry <= 1) {
-                // Be lenient as long as the queue length
-                // resolves before the end of frame history
-                frameDropTarget = 3;
-                break;
-            }
+        if (m_PacingQueueHistory.wasShort(m_PacingQueue.count() <= 1, m_DisplayFps / 2)) {
+            frameDropTarget = 3;
         }
-
-        // Keep a rolling 500 ms window of pacing queue history
-        if (m_PacingQueueHistory.count() == m_DisplayFps / 2) {
-            m_PacingQueueHistory.dequeue();
-        }
-
-        m_PacingQueueHistory.enqueue(m_PacingQueue.count());
     }
 
     // Catch up if we're several frames ahead
@@ -263,8 +250,8 @@ void Pacer::handleVsync(int timeUntilNextVsyncMillis)
         AVFrame* frame = m_PacingQueue.dequeue();
 
         // Drop the lock while we call av_frame_free()
+        m_VideoStats.pacerDroppedFrames++;
         m_FrameQueueLock.unlock();
-        m_VideoStats->pacerDroppedFrames++;
         av_frame_free(&frame);
         m_FrameQueueLock.lock();
     }
@@ -372,16 +359,13 @@ void Pacer::renderFrame(AVFrame* frame)
 {
     // Count time spent in Pacer's queues
     uint64_t beforeRender = LiGetMicroseconds();
-    m_VideoStats->totalPacerTimeUs += (beforeRender - (uint64_t)frame->pkt_dts);
+    const uint64_t queueUs = beforeRender - (uint64_t)frame->pkt_dts;
 
     // Render it
     m_VsyncRenderer->acquireRenderLock();
     m_VsyncRenderer->renderFrame(frame);
     m_VsyncRenderer->releaseRenderLock();
     uint64_t afterRender = LiGetMicroseconds();
-
-    m_VideoStats->totalRenderTimeUs += (afterRender - beforeRender);
-    m_VideoStats->renderedFrames++;
 
     // Wait until after next frame to free this one to ensure the GPU
     // doesn't stall or read garbage if the backing buffer gets returned
@@ -391,6 +375,10 @@ void Pacer::renderFrame(AVFrame* frame)
 
     // Drop frames if we have too many queued up for a while
     QMutexLocker frameQueueLocker(&m_FrameQueueLock);
+    m_VideoStats.totalPacerTimeUs += queueUs;
+    m_VideoStats.totalRenderTimeUs += afterRender - beforeRender;
+    m_VideoStats.renderedFrames++;
+    m_History.observe(afterRender, queueUs);
 
     int frameDropTarget;
 
@@ -400,22 +388,7 @@ void Pacer::renderFrame(AVFrame* frame)
         frameDropTarget = 1;
     }
     else {
-        frameDropTarget = 0;
-        for (int queueHistoryEntry : std::as_const(m_RenderQueueHistory)) {
-            if (queueHistoryEntry == 0) {
-                // Be lenient as long as the queue length
-                // resolves before the end of frame history
-                frameDropTarget = 2;
-                break;
-            }
-        }
-
-        // Keep a rolling 500 ms window of render queue history
-        if (m_RenderQueueHistory.count() == m_MaxVideoFps / 2) {
-            m_RenderQueueHistory.dequeue();
-        }
-
-        m_RenderQueueHistory.enqueue(m_RenderQueue.count());
+        frameDropTarget = m_RenderQueueHistory.wasShort(m_RenderQueue.isEmpty(), m_MaxVideoFps / 2) ? 2 : 0;
     }
 
     // Catch up if we're several frames ahead
@@ -423,8 +396,8 @@ void Pacer::renderFrame(AVFrame* frame)
         AVFrame* frame = m_RenderQueue.dequeue();
 
         // Drop the lock while we call av_frame_free()
+        m_VideoStats.pacerDroppedFrames++;
         frameQueueLocker.unlock();
-        m_VideoStats->pacerDroppedFrames++;
         av_frame_free(&frame);
         frameQueueLocker.relock();
     }
@@ -437,11 +410,22 @@ void Pacer::dropFrameForEnqueue(QQueue<AVFrame*>& queue)
         AVFrame* frame = queue.dequeue();
 
         // Drop the lock while we call av_frame_free()
+        m_VideoStats.pacerDroppedFrames++;
         m_FrameQueueLock.unlock();
-        m_VideoStats->pacerDroppedFrames++;
         av_frame_free(&frame);
         m_FrameQueueLock.lock();
     }
+}
+
+void Pacer::takeStats(VIDEO_STATS& stats, FrameHistory& history)
+{
+    QMutexLocker locker(&m_FrameQueueLock);
+    stats.totalPacerTimeUs = m_VideoStats.totalPacerTimeUs;
+    stats.totalRenderTimeUs = m_VideoStats.totalRenderTimeUs;
+    stats.renderedFrames = m_VideoStats.renderedFrames;
+    stats.pacerDroppedFrames = m_VideoStats.pacerDroppedFrames;
+    m_VideoStats = {};
+    history = m_History;
 }
 
 void Pacer::submitFrame(AVFrame* frame)
