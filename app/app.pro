@@ -227,6 +227,7 @@ HEADERS += \
     cli/listapps.h \
     cli/quitstream.h \
     cli/startstream.h \
+    streaming/input/shortcut.h \
     settings/streamingpreferences.h \
     streaming/input/input.h \
     streaming/session_gate_helper.h \

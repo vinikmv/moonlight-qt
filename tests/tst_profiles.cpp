@@ -17,7 +17,26 @@ private slots:
         auto prefs = StreamingPreferences::get();
         QVERIFY(!prefs->streamMicToHost);
         QVERIFY(!prefs->micPushToTalk);
-        prefs->micPushToTalk = true;
+        QSettings legacy;
+        legacy.setValue("micpushtotalk", true);
+        prefs->reload();
+        QVERIFY(prefs->micPushToTalk);
+        QCOMPARE(prefs->micShortcut, QString("F8"));
+        QVERIFY(!prefs->micPassThrough);
+        prefs->micShortcut = "Ctrl+Space";
+        prefs->micPassThrough = true;
+        prefs->save();
+        prefs->micShortcut = "F8";
+        prefs->reload();
+        QCOMPARE(prefs->micShortcut, QString("Ctrl+Space"));
+        QVERIFY(prefs->micPassThrough);
+        for (const auto invalid : {"", "BadKey", "Pad:777", "Mouse:1", "Ctrl+Alt+Shift+B"}) {
+            legacy.setValue("micshortcut", invalid);
+            prefs->reload();
+            QCOMPARE(prefs->micShortcut, QString("F8"));
+            QVERIFY(prefs->micShortcutCorrected);
+            QVERIFY(prefs->micPushToTalk && prefs->micPassThrough);
+        }
         prefs->streamMicToHost = true;
         prefs->micCaptureDevice = "Test device";
         prefs->enableHdr = true;

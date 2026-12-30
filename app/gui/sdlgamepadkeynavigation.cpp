@@ -1,6 +1,8 @@
 #include "sdlgamepadkeynavigation.h"
 
 #include <QKeyEvent>
+#include <QMouseEvent>
+#include "streaming/input/shortcut.h"
 #include <QGuiApplication>
 #include <QWindow>
 
@@ -79,6 +81,7 @@ void SdlGamepadKeyNavigation::disable()
         return;
     }
 
+    captureShortcut(false);
     m_Enabled = false;
     updateTimerState();
     Q_ASSERT(!m_PollingTimer->isActive());
@@ -93,8 +96,97 @@ void SdlGamepadKeyNavigation::disable()
 
 void SdlGamepadKeyNavigation::notifyWindowFocus(bool hasFocus)
 {
+    if (!hasFocus) captureShortcut(false);
     m_HasFocus = hasFocus;
     updateTimerState();
+}
+
+void SdlGamepadKeyNavigation::captureShortcut(bool active)
+{
+    if (!active && !m_CaptureWindow) return;
+    if (m_CaptureWindow) m_CaptureWindow->removeEventFilter(this);
+    m_PendingModifier = 0;
+    m_CaptureWindow = active && m_HasFocus ? QGuiApplication::focusWindow() : nullptr;
+    if (m_CaptureWindow) m_CaptureWindow->installEventFilter(this);
+    else emit shortcutCaptured({});
+}
+
+void SdlGamepadKeyNavigation::acceptShortcut(const QString& name)
+{
+    const Hotkey::Shortcut shortcut(name);
+    if (!shortcut.valid() || shortcut.reserved()) {
+        emit shortcutRejected(shortcut.reserved());
+        return;
+    }
+    m_CaptureWindow->removeEventFilter(this);
+    m_CaptureWindow = nullptr;
+    emit shortcutCaptured(name);
+}
+
+bool SdlGamepadKeyNavigation::eventFilter(QObject* watched, QEvent* event)
+{
+    if (!m_CaptureWindow || watched != m_CaptureWindow || !m_CaptureWindow->isActive()) return false;
+    if (event->type() == QEvent::MouseButtonPress) {
+        const auto button = static_cast<QMouseEvent*>(event)->button();
+        if (button != Qt::BackButton && button != Qt::ForwardButton) return false;
+        acceptShortcut(button == Qt::BackButton ? "Mouse:4" : "Mouse:5");
+        return true;
+    }
+    if (event->type() == QEvent::ShortcutOverride) {
+        event->accept();
+        return true;
+    }
+    if (event->type() != QEvent::KeyPress && event->type() != QEvent::KeyRelease) return false;
+    const auto* e = static_cast<QKeyEvent*>(event);
+    if (e->isAutoRepeat()) return true;
+    const int key = e->key();
+    if (event->type() == QEvent::KeyRelease) {
+        if (key && m_PendingModifier == key)
+            acceptShortcut(key == Qt::Key_Control ? "Ctrl" : key == Qt::Key_Alt ? "Alt" : "Shift");
+        return true;
+    }
+    m_PendingModifier = 0;
+    const auto mods = e->modifiers();
+    if (key == Qt::Key_Escape) captureShortcut(false);
+    else if (key == Qt::Key_AltGr || (mods & (Qt::GroupSwitchModifier | Qt::MetaModifier | Qt::KeypadModifier))) {
+        emit shortcutRejected(false);
+    }
+    else if (key == Qt::Key_Control || key == Qt::Key_Alt || key == Qt::Key_Shift) {
+        // A modifier alone is committed only on release, leaving time for a chord.
+        const auto own = key == Qt::Key_Control ? Qt::ControlModifier :
+                         key == Qt::Key_Alt ? Qt::AltModifier : Qt::ShiftModifier;
+        if (!(mods & ~own)) m_PendingModifier = key;
+    }
+    else {
+        QString name;
+        if (mods & Qt::ControlModifier) name += "Ctrl+";
+        if (mods & Qt::AltModifier) name += "Alt+";
+        if (mods & Qt::ShiftModifier) name += "Shift+";
+        if (key >= Qt::Key_F1 && key <= Qt::Key_F24) name += "F" + QString::number(key - Qt::Key_F1 + 1);
+        else if ((key >= Qt::Key_A && key <= Qt::Key_Z) || (key >= Qt::Key_0 && key <= Qt::Key_9))
+            name += QChar(ushort(key));
+        else {
+            switch (key) {
+            case Qt::Key_Space: name += "Space"; break;
+            case Qt::Key_Tab: case Qt::Key_Backtab: name += "Tab"; break;
+            case Qt::Key_Return: name += "Return"; break;
+            case Qt::Key_Backspace: name += "Backspace"; break;
+            case Qt::Key_Left: name += "Left"; break;
+            case Qt::Key_Right: name += "Right"; break;
+            case Qt::Key_Up: name += "Up"; break;
+            case Qt::Key_Down: name += "Down"; break;
+            case Qt::Key_Home: name += "Home"; break;
+            case Qt::Key_End: name += "End"; break;
+            case Qt::Key_Insert: name += "Insert"; break;
+            case Qt::Key_Delete: name += "Delete"; break;
+            case Qt::Key_PageUp: name += "PageUp"; break;
+            case Qt::Key_PageDown: name += "PageDown"; break;
+            default: emit shortcutRejected(false); return true;
+            }
+        }
+        acceptShortcut(name);
+    }
+    return true;
 }
 
 void SdlGamepadKeyNavigation::onPollingTimerFired()
@@ -124,6 +216,19 @@ void SdlGamepadKeyNavigation::onPollingTimerFired()
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP:
         {
+            if (event.cbutton.which == m_CapturedPad && event.cbutton.button == m_CapturedButton) {
+                if (event.type == SDL_CONTROLLERBUTTONUP) m_CapturedPad = -1;
+                break;
+            }
+            if (m_CaptureWindow) {
+                if (event.type == SDL_CONTROLLERBUTTONDOWN && m_CaptureWindow->isActive()) {
+                    const char* name = SDL_GameControllerGetStringForButton(SDL_GameControllerButton(event.cbutton.button));
+                    m_CapturedPad = event.cbutton.which;
+                    m_CapturedButton = event.cbutton.button;
+                    acceptShortcut("Pad:" + QString::fromLatin1(name));
+                }
+                break;
+            }
             QEvent::Type type =
                     event.type == SDL_CONTROLLERBUTTONDOWN ?
                         QEvent::Type::KeyPress : QEvent::Type::KeyRelease;
@@ -214,6 +319,8 @@ void SdlGamepadKeyNavigation::onPollingTimerFired()
             break;
         }
     }
+
+    if (m_CaptureWindow) return;
 
     // Handle analog sticks by polling
     for (auto gc : std::as_const(m_Gamepads)) {

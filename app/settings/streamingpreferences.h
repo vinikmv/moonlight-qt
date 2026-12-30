@@ -167,6 +167,10 @@ public:
     Q_PROPERTY(bool swapMouseButtons MEMBER swapMouseButtons NOTIFY mouseButtonsChanged)
     Q_PROPERTY(bool muteOnFocusLoss MEMBER muteOnFocusLoss NOTIFY muteOnFocusLossChanged)
     Q_PROPERTY(bool backgroundGamepad MEMBER backgroundGamepad NOTIFY backgroundGamepadChanged)
+    Q_PROPERTY(QString micShortcut MEMBER micShortcut NOTIFY micShortcutChanged)
+    Q_PROPERTY(bool micPassThrough MEMBER micPassThrough NOTIFY micPassThroughChanged)
+    Q_PROPERTY(bool micShortcutCorrected MEMBER micShortcutCorrected NOTIFY micShortcutCorrectedChanged)
+    Q_INVOKABLE QString shortcutLabel(const QString& name) const;
     Q_PROPERTY(bool micPushToTalk MEMBER micPushToTalk NOTIFY micPushToTalkChanged)
     Q_PROPERTY(bool streamMicToHost MEMBER streamMicToHost NOTIFY streamMicToHostChanged)
     Q_PROPERTY(QString micCaptureDevice MEMBER micCaptureDevice NOTIFY micCaptureDeviceChanged)
@@ -211,6 +215,9 @@ public:
     bool reverseScrollDirection;
     bool swapFaceButtons;
     bool keepAwake;
+    QString micShortcut;
+    bool micPassThrough;
+    bool micShortcutCorrected;
     bool micPushToTalk;
     bool streamMicToHost;
     QString micCaptureDevice;
@@ -268,6 +275,9 @@ signals:
     void swapFaceButtonsChanged();
     void captureSysKeysModeChanged();
     void keepAwakeChanged();
+    void micShortcutChanged();
+    void micPassThroughChanged();
+    void micShortcutCorrectedChanged();
     void micPushToTalkChanged();
     void streamMicToHostChanged();
     void micCaptureDeviceChanged();

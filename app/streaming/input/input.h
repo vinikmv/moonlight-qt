@@ -4,6 +4,8 @@
 #include "backend/computermanager.h"
 
 #include "SDL_compat.h"
+#include "shortcut.h"
+#include "streaming/audio/MicAudioSender.h"
 
 #include <QSet>
 #include <QStringList>
@@ -36,6 +38,8 @@ struct GamepadState {
 #endif
 
     int buttons;
+    int pttButtonMask;
+    bool ignoreHeldPtt;
     short lsX, lsY;
     short rsX, rsY;
     unsigned char lt, rt;
@@ -90,6 +94,9 @@ public:
     explicit SdlInputHandler(StreamingPreferences& prefs, int streamWidth, int streamHeight);
 
     ~SdlInputHandler();
+
+    void setMicSender(MicAudioSender* sender);
+    void releasePtt();
 
     void setWindow(SDL_Window* window);
 
@@ -159,30 +166,22 @@ public:
     QString getUnmappedGamepads();
 
 private:
-    enum KeyCombo {
-        KeyComboQuit,
-        KeyComboUngrabInput,
-        KeyComboToggleFullScreen,
-        KeyComboToggleStatsOverlay,
-        KeyComboToggleMic,
-        KeyComboToggleMouseMode,
-        KeyComboToggleCursorHide,
-        KeyComboToggleMinimize,
-        KeyComboPasteText,
-        KeyComboTogglePointerRegionLock,
-        KeyComboQuitAndExit,
-        KeyComboToggleKeyboardGrab,
-#ifdef DEBUG_MIC_AB_CAPTURE
-        // Debug-only: trigger client-side mic A/B capture (Ctrl+Alt+Shift+R).
-        // Compiled out unless DEBUG_MIC_AB_CAPTURE is defined at build time.
-        // See docs/development/mic-ab-capture.md.
-        KeyComboMicABCapture,
-#endif
-        KeyComboMax
-    };
+    MicAudioSender* m_Mic = nullptr;
+    const Hotkey::Shortcut m_Shortcut;
+    const bool m_PassThrough;
+    const bool m_Desktop;
+    const bool m_MicEnabled;
+    bool m_Focused = false;
+    SDL_Scancode m_PttKey = SDL_SCANCODE_UNKNOWN;
+    bool m_PttMouse = false;
+    SDL_JoystickID m_PttController = -1;
+    bool hasPtt() const { return m_Mic && m_Mic->pushToTalk(); }
+    void talk(bool pressed);
 
     GamepadState*
     findStateForGamepad(SDL_JoystickID id);
+
+    void releasePttButton(GamepadState& state);
 
     void sendGamepadState(GamepadState* state);
 
@@ -196,7 +195,7 @@ private:
 
     void handleRelativeFingerEvent(SDL_TouchFingerEvent* event);
 
-    void performSpecialKeyCombo(KeyCombo combo);
+    void performSpecialKeyCombo(Hotkey::KeyCombo combo);
 
     static
     Uint32 longPressTimerCallback(Uint32 interval, void* param);
@@ -236,13 +235,6 @@ private:
     QStringList m_IgnoreDeviceGuids;
     StreamingPreferences::CaptureSysKeysMode m_CaptureSystemKeysMode;
     int m_MouseCursorCapturedVisibilityState;
-
-    struct {
-        KeyCombo keyCombo;
-        SDL_Keycode keyCode;
-        SDL_Scancode scanCode;
-        bool enabled;
-    } m_SpecialKeyCombos[KeyComboMax];
 
     SDL_TouchFingerEvent m_LastTouchDownEvent;
     SDL_TouchFingerEvent m_LastTouchUpEvent;

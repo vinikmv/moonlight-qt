@@ -6,6 +6,8 @@
 #include <string.h>
 #include <utility>
 
+using namespace Hotkey;
+
 #define VK_0 0x30
 #define VK_A 0x41
 
@@ -71,8 +73,8 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         break;
 
     case KeyComboToggleMic:
-        if (auto mic = Session::get()->m_MicAudioSender.get()) {
-            mic->setMuted(!mic->muted());
+        if (m_Mic) {
+            m_Mic->setMuted(!m_Mic->muted());
         }
         break;
 
@@ -222,34 +224,39 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
         return;
     }
 
-    // Check for our special key combos
-    if ((event->state == SDL_PRESSED) &&
-            (event->keysym.mod & KMOD_CTRL) &&
-            (event->keysym.mod & KMOD_ALT) &&
-            (event->keysym.mod & KMOD_SHIFT)) {
-        // First we test the SDLK combos for matches,
-        // that way we ensure that latin keyboard users
-        // can match to the key they see on their keyboards.
-        // If nothing matches that, we'll then go on to
-        // checking scancodes so non-latin keyboard users
-        // can have working hotkeys (though possibly in
-        // odd positions). We must do all SDLK tests before
-        // any scancode tests to avoid issues in cases
-        // where the SDLK for one shortcut collides with
-        // the scancode of another.
+    const auto& k = event->keysym;
+    if (event->state == SDL_PRESSED) {
+        const auto action = special(k.sym, k.scancode, k.mod, m_Desktop, m_MicEnabled);
+        if (action != KeyComboMax) {
+            performSpecialKeyCombo(action);
+            return;
+        }
+    }
 
-        for (int i = 0; i < KeyComboMax; i++) {
-            if (m_SpecialKeyCombos[i].enabled && event->keysym.sym == m_SpecialKeyCombos[i].keyCode) {
-                performSpecialKeyCombo(m_SpecialKeyCombos[i].keyCombo);
-                return;
+    if (hasPtt()) {
+        // Windows may prefix AltGr with a synthetic left Ctrl.
+        if (k.scancode == SDL_SCANCODE_RALT && m_PttKey == SDL_SCANCODE_LCTRL) talk(false);
+        if (event->state == SDL_RELEASED) {
+            if (m_PttKey != SDL_SCANCODE_UNKNOWN && k.scancode == m_PttKey) {
+                talk(false);
+                m_PttKey = SDL_SCANCODE_UNKNOWN;
+                if (!m_PassThrough) return;
+            }
+            else if (modifierKey(k.scancode) & m_Shortcut.mods) {
+                // Keep ownership of the trigger until its own up, even if Ctrl went up first.
+                talk(false);
             }
         }
-
-        for (int i = 0; i < KeyComboMax; i++) {
-            if (m_SpecialKeyCombos[i].enabled && event->keysym.scancode == m_SpecialKeyCombos[i].scanCode) {
-                performSpecialKeyCombo(m_SpecialKeyCombos[i].keyCombo);
-                return;
+        else if (m_Shortcut.matches(k)) {
+            if (m_PttKey == k.scancode) return;
+            if (m_PttKey == SDL_SCANCODE_UNKNOWN) {
+                m_PttKey = k.scancode;
+                talk(true);
             }
+            if (!m_PassThrough) return;
+        }
+        if (!m_PassThrough && m_PttKey != SDL_SCANCODE_UNKNOWN) {
+            event->keysym.mod &= ~m_Shortcut.singleModifier;
         }
     }
 
@@ -520,9 +527,6 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
                 keyCode = 0x1D;
                 break;
             default:
-                SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                            "Unhandled button event: %d",
-                             event->keysym.scancode);
                 return;
         }
     }
@@ -535,7 +539,8 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
         m_KeysDown.insert(MAKE_KEYPRESS_STATE(keyCode, modifiers, flags));
     }
     else {
-        m_KeysDown.remove(MAKE_KEYPRESS_STATE(keyCode, modifiers, flags));
+        const bool sentDown = m_KeysDown.remove(MAKE_KEYPRESS_STATE(keyCode, modifiers, flags));
+        if (hasPtt() && !sentDown) return;
     }
 
     LiSendKeyboardEvent2(keyCode,
@@ -547,6 +552,10 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
 
 void SdlInputHandler::raiseAllKeys()
 {
+    if (m_PttKey != SDL_SCANCODE_UNKNOWN) {
+        talk(false);
+        m_PttKey = SDL_SCANCODE_UNKNOWN;
+    }
     if (m_KeysDown.isEmpty()) {
         return;
     }

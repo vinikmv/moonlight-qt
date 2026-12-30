@@ -2,6 +2,8 @@
 
 #include <QTimer>
 #include <QEvent>
+#include <QPointer>
+#include <QWindow>
 
 #include "SDL_compat.h"
 
@@ -26,7 +28,20 @@ public:
 
     Q_INVOKABLE int getConnectedGamepads();
 
+    Q_INVOKABLE void captureShortcut(bool active);
+
+signals:
+    void shortcutCaptured(QString name);
+    void shortcutRejected(bool reserved);
+
 private:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void acceptShortcut(const QString& name);
+    QPointer<QWindow> m_CaptureWindow;
+    int m_PendingModifier = 0;
+    SDL_JoystickID m_CapturedPad = -1;
+    int m_CapturedButton = -1;
+
     void sendKey(QEvent::Type type, Qt::Key key, Qt::KeyboardModifiers modifiers = Qt::NoModifier);
 
     void updateTimerState();

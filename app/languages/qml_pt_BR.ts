@@ -720,14 +720,77 @@
     </message>
 </context>
 <context>
-    <name>MicrophoneControls</name>
+    <name>Hotkey</name>
     <message>
-        <source>Push to talk (hold F8)</source>
-        <translation>Pressione F8 para falar (segure)</translation>
+        <source>HOLD %1</source>
+        <translation>SEGURE %1</translation>
     </message>
     <message>
-        <source>Ctrl+Alt+Shift+B mutes or unmutes during streaming. Push to talk applies on the next connection.</source>
-        <translation>Ctrl+Alt+Shift+B silencia ou reativa o microfone. O modo de falar com F8 vale na próxima conexão.</translation>
+        <source>Gamepad %1</source>
+        <translation>Controle %1</translation>
+    </message>
+    <message>
+        <source>Space</source>
+        <translation>Espaço</translation>
+    </message>
+</context>
+<context>
+    <name>MicrophoneControls</name>
+    <message>
+        <source>Push to talk</source>
+        <translation>Segurar para falar</translation>
+    </message>
+    <message>
+        <source>Hold %1 to talk.</source>
+        <translation>Segure %1 para falar.</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Alterar</translation>
+    </message>
+    <message>
+        <source>Change shortcut: %1</source>
+        <translation>Alterar atalho de voz (%1)</translation>
+    </message>
+    <message>
+        <source>Cancel (Esc)</source>
+        <translation>Cancelar (Esc)</translation>
+    </message>
+    <message>
+        <source>Restore F8</source>
+        <translation>Restaurar F8</translation>
+    </message>
+    <message>
+        <source>Press a key or combination, Mouse 4/5 or a gamepad button. Release Ctrl or Alt to use it alone.</source>
+        <translation>Pressione uma tecla ou combinação, Mouse 4/5 ou um botão do controle. Para usar só Ctrl ou Alt, solte a tecla.</translation>
+    </message>
+    <message>
+        <source>Invalid shortcut. F8 was restored.</source>
+        <translation>Atalho inválido. F8 foi restaurado.</translation>
+    </message>
+    <message>
+        <source>Moonlight uses this shortcut. Choose another.</source>
+        <translation>O Moonlight já usa esse atalho. Escolha outro.</translation>
+    </message>
+    <message>
+        <source>Unsupported input. Try a letter, F1–F12, Ctrl or Alt.</source>
+        <translation>Entrada não aceita. Tente uma letra, F1–F12, Ctrl ou Alt.</translation>
+    </message>
+    <message>
+        <source>Also send this input to the game</source>
+        <translation>Enviar a entrada também para o jogo</translation>
+    </message>
+    <message>
+        <source>Local shortcuts take priority. Check game bindings separately.</source>
+        <translation>Os atalhos locais têm prioridade. Confira também os comandos do jogo.</translation>
+    </message>
+    <message>
+        <source>This button may also control the local menu, exit or mouse emulation.</source>
+        <translation>Este botão também pode acionar o painel, a saída ou a emulação do mouse.</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Shift+B mutes or unmutes during streaming. Changes apply on the next connection.</source>
+        <translation>Ctrl+Alt+Shift+B silencia ou reativa o microfone. As alterações valem na próxima conexão.</translation>
     </message>
     <message>
         <source>Stop test</source>

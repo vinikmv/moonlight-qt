@@ -81,6 +81,7 @@ Flickable {
     }
 
     StackView.onDeactivating: {
+        micControls.cancelCapture()
         micControls.stopTest()
         SdlGamepadKeyNavigation.setUiNavMode(false)
 

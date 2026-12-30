@@ -1859,8 +1859,9 @@ void Session::updateMicOverlay()
     }
     else {
         const int bars = (mic->level() + 9) / 10;
-        const char* state = mic->muted() ? "MUTED" : !mic->active() ? "HOLD F8" : "ON";
-        SDL_snprintf(text, sizeof(text), "MIC %s [%.*s%.*s]", state, bars, "==========", 10 - bars, "..........");
+        const auto state = mic->muted() ? QByteArray("MUTED") : mic->active() ? QByteArray("ON") :
+                           Hotkey::holdPrompt(m_Preferences->micShortcut);
+        SDL_snprintf(text, sizeof(text), "MIC %s [%.*s%.*s]", state.constData(), bars, "==========", 10 - bars, "..........");
         if (m_OverlayManager.isOverlayEnabled(OverlayDebug)) {
             const auto used = SDL_strlen(text);
             SDL_snprintf(text + used, sizeof(text) - used, "\nSent: %u  Errors: %u", mic->sent(), mic->errors());
@@ -1972,6 +1973,7 @@ void Session::exec()
     }
 
     m_InputHandler->setWindow(m_Window);
+    m_InputHandler->setMicSender(m_MicAudioSender.get());
 
     QSvgRenderer svgIconRenderer(QString(":/res/moonlight.svg"));
     QImage svgImage(ICON_SIZE, ICON_SIZE, QImage::Format_RGBA8888);
@@ -2158,7 +2160,6 @@ void Session::exec()
             // Early handling of some events
             switch (event.window.event) {
             case SDL_WINDOWEVENT_FOCUS_LOST:
-                if (m_MicAudioSender) m_MicAudioSender->setTalking(false);
                 if (m_Preferences->muteOnFocusLoss) {
                     m_AudioMuted = true;
                 }
@@ -2363,15 +2364,16 @@ void Session::exec()
             SDL_UnlockMutex(m_DecoderLock);
             break;
 
+        case SDL_AUDIODEVICEREMOVED:
+            if (event.adevice.iscapture && m_MicAudioSender && m_MicAudioSender->pushToTalk() &&
+                    event.adevice.which == m_MicAudioSender->captureDevice()) {
+                m_InputHandler->setMicSender(nullptr);
+                m_MicAudioSender.reset();
+            }
+            break;
         case SDL_KEYUP:
         case SDL_KEYDOWN:
             presence.runCallbacks();
-            if (m_MicAudioSender && m_MicAudioSender->pushToTalk() && event.key.keysym.scancode == SDL_SCANCODE_F8) {
-                if (!event.key.repeat) {
-                    m_MicAudioSender->setTalking(event.type == SDL_KEYDOWN && SDL_GetKeyboardFocus() == m_Window);
-                }
-                break;
-            }
             m_InputHandler->handleKeyEvent(&event.key);
             break;
         case SDL_MOUSEBUTTONDOWN:
@@ -2432,6 +2434,7 @@ void Session::exec()
     }
 
 DispatchDeferredCleanup:
+    m_InputHandler->releasePtt();
     // Switch back to synchronous logging mode
     StreamUtils::exitAsyncLoggingMode();
 

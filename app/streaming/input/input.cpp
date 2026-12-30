@@ -8,7 +8,11 @@
 #include <QtGlobal>
 
 SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, int streamHeight)
-    : m_MultiController(prefs.multiController),
+    : m_Shortcut(prefs.micShortcut),
+      m_PassThrough(prefs.micPassThrough),
+      m_Desktop(WMUtils::isRunningDesktopEnvironment()),
+      m_MicEnabled(prefs.streamMicToHost),
+      m_MultiController(prefs.multiController),
       m_GamepadMouse(prefs.gamepadMouse),
       m_SwapMouseButtons(prefs.swapMouseButtons),
       m_ReverseScrollDirection(prefs.reverseScrollDirection),
@@ -76,75 +80,6 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
     // want this behavior, they can override it with the environment variable.
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
-
-    // Populate special key combo configuration
-    m_SpecialKeyCombos[KeyComboQuit].keyCombo = KeyComboQuit;
-    m_SpecialKeyCombos[KeyComboQuit].keyCode = SDLK_q;
-    m_SpecialKeyCombos[KeyComboQuit].scanCode = SDL_SCANCODE_Q;
-    m_SpecialKeyCombos[KeyComboQuit].enabled = true;
-
-    m_SpecialKeyCombos[KeyComboUngrabInput].keyCombo = KeyComboUngrabInput;
-    m_SpecialKeyCombos[KeyComboUngrabInput].keyCode = SDLK_z;
-    m_SpecialKeyCombos[KeyComboUngrabInput].scanCode = SDL_SCANCODE_Z;
-    m_SpecialKeyCombos[KeyComboUngrabInput].enabled = WMUtils::isRunningDesktopEnvironment();
-
-    m_SpecialKeyCombos[KeyComboToggleFullScreen].keyCombo = KeyComboToggleFullScreen;
-    m_SpecialKeyCombos[KeyComboToggleFullScreen].keyCode = SDLK_x;
-    m_SpecialKeyCombos[KeyComboToggleFullScreen].scanCode = SDL_SCANCODE_X;
-    m_SpecialKeyCombos[KeyComboToggleFullScreen].enabled = WMUtils::isRunningDesktopEnvironment();
-
-    m_SpecialKeyCombos[KeyComboToggleStatsOverlay].keyCombo = KeyComboToggleStatsOverlay;
-    m_SpecialKeyCombos[KeyComboToggleStatsOverlay].keyCode = SDLK_s;
-    m_SpecialKeyCombos[KeyComboToggleStatsOverlay].scanCode = SDL_SCANCODE_S;
-    m_SpecialKeyCombos[KeyComboToggleStatsOverlay].enabled = true;
-
-    m_SpecialKeyCombos[KeyComboToggleMic].keyCombo = KeyComboToggleMic;
-    m_SpecialKeyCombos[KeyComboToggleMic].keyCode = SDLK_b;
-    m_SpecialKeyCombos[KeyComboToggleMic].scanCode = SDL_SCANCODE_B;
-    m_SpecialKeyCombos[KeyComboToggleMic].enabled = prefs.streamMicToHost;
-
-    m_SpecialKeyCombos[KeyComboToggleMouseMode].keyCombo = KeyComboToggleMouseMode;
-    m_SpecialKeyCombos[KeyComboToggleMouseMode].keyCode = SDLK_m;
-    m_SpecialKeyCombos[KeyComboToggleMouseMode].scanCode = SDL_SCANCODE_M;
-    m_SpecialKeyCombos[KeyComboToggleMouseMode].enabled = true;
-
-    m_SpecialKeyCombos[KeyComboToggleCursorHide].keyCombo = KeyComboToggleCursorHide;
-    m_SpecialKeyCombos[KeyComboToggleCursorHide].keyCode = SDLK_c;
-    m_SpecialKeyCombos[KeyComboToggleCursorHide].scanCode = SDL_SCANCODE_C;
-    m_SpecialKeyCombos[KeyComboToggleCursorHide].enabled = true;
-
-    m_SpecialKeyCombos[KeyComboToggleMinimize].keyCombo = KeyComboToggleMinimize;
-    m_SpecialKeyCombos[KeyComboToggleMinimize].keyCode = SDLK_d;
-    m_SpecialKeyCombos[KeyComboToggleMinimize].scanCode = SDL_SCANCODE_D;
-    m_SpecialKeyCombos[KeyComboToggleMinimize].enabled = WMUtils::isRunningDesktopEnvironment();
-
-    m_SpecialKeyCombos[KeyComboPasteText].keyCombo = KeyComboPasteText;
-    m_SpecialKeyCombos[KeyComboPasteText].keyCode = SDLK_v;
-    m_SpecialKeyCombos[KeyComboPasteText].scanCode = SDL_SCANCODE_V;
-    m_SpecialKeyCombos[KeyComboPasteText].enabled = true;
-
-    m_SpecialKeyCombos[KeyComboTogglePointerRegionLock].keyCombo = KeyComboTogglePointerRegionLock;
-    m_SpecialKeyCombos[KeyComboTogglePointerRegionLock].keyCode = SDLK_l;
-    m_SpecialKeyCombos[KeyComboTogglePointerRegionLock].scanCode = SDL_SCANCODE_L;
-    m_SpecialKeyCombos[KeyComboTogglePointerRegionLock].enabled = true;
-
-    m_SpecialKeyCombos[KeyComboQuitAndExit].keyCombo = KeyComboQuitAndExit;
-    m_SpecialKeyCombos[KeyComboQuitAndExit].keyCode = SDLK_e;
-    m_SpecialKeyCombos[KeyComboQuitAndExit].scanCode = SDL_SCANCODE_E;
-    m_SpecialKeyCombos[KeyComboQuitAndExit].enabled = true;
-
-    m_SpecialKeyCombos[KeyComboToggleKeyboardGrab].keyCombo = KeyComboToggleKeyboardGrab;
-    m_SpecialKeyCombos[KeyComboToggleKeyboardGrab].keyCode = SDLK_k;
-    m_SpecialKeyCombos[KeyComboToggleKeyboardGrab].scanCode = SDL_SCANCODE_K;
-    m_SpecialKeyCombos[KeyComboToggleKeyboardGrab].enabled = WMUtils::isRunningDesktopEnvironment();
-#ifdef DEBUG_MIC_AB_CAPTURE
-    // Debug-only mic A/B capture trigger. Bound to Ctrl+Alt+Shift+R ("R" for
-    // "record"); compiled out unless DEBUG_MIC_AB_CAPTURE is set at qmake time.
-    m_SpecialKeyCombos[KeyComboMicABCapture].keyCombo = KeyComboMicABCapture;
-    m_SpecialKeyCombos[KeyComboMicABCapture].keyCode = SDLK_r;
-    m_SpecialKeyCombos[KeyComboMicABCapture].scanCode = SDL_SCANCODE_R;
-    m_SpecialKeyCombos[KeyComboMicABCapture].enabled = true;
-#endif
 
     m_OldIgnoreDevices = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES);
     m_OldIgnoreDevicesExcept = SDL_GetHint(SDL_HINT_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT);
@@ -279,10 +214,37 @@ SdlInputHandler::~SdlInputHandler()
 void SdlInputHandler::setWindow(SDL_Window *window)
 {
     m_Window = window;
+    m_Focused = SDL_GetKeyboardFocus() == window;
+}
+
+void SdlInputHandler::setMicSender(MicAudioSender* sender)
+{
+    if (m_Mic) releasePtt();
+    m_Mic = sender;
+}
+
+void SdlInputHandler::talk(bool pressed)
+{
+    if (hasPtt()) m_Mic->setTalking(pressed && m_Focused && SDL_GetKeyboardFocus() == m_Window);
+}
+
+void SdlInputHandler::releasePtt()
+{
+    if (!hasPtt()) return;
+    talk(false);
+    m_PttKey = SDL_SCANCODE_UNKNOWN;
+    if (m_PttMouse && m_PassThrough) {
+        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, m_Shortcut.mouse == SDL_BUTTON_X1 ? BUTTON_X1 : BUTTON_X2);
+    }
+    m_PttMouse = false;
+    m_PttController = -1;
+    for (auto& state : m_GamepadState) releasePttButton(state);
 }
 
 void SdlInputHandler::notifyFocusLost()
 {
+    m_Focused = false;
+    releasePtt();
     // Release mouse cursor when another window is activated (e.g. by using ALT+TAB).
     // This lets user to interact with our window's title bar and with the buttons in it.
     // Doing this while the window is full-screen breaks the transition out of FS
@@ -298,6 +260,13 @@ void SdlInputHandler::notifyFocusLost()
 
 void SdlInputHandler::notifyFocusGained()
 {
+    m_Focused = true;
+    if (hasPtt() && m_Shortcut.pad >= 0) {
+        for (auto& pad : m_GamepadState) {
+            if (pad.controller) pad.ignoreHeldPtt = SDL_GameControllerGetButton(
+                    pad.controller, SDL_GameControllerButton(m_Shortcut.pad));
+        }
+    }
 }
 
 bool SdlInputHandler::isCaptureActive()
@@ -398,6 +367,7 @@ void SdlInputHandler::setCaptureActive(bool active)
         }
     }
     else {
+        if (m_PttMouse) releasePtt();
         if (m_FakeMouseCaptureActive) {
             // Display the cursor again
             SDL_ShowCursor(SDL_ENABLE);

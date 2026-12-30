@@ -52,6 +52,7 @@ public:
     void stop();
     void setMuted(bool muted);
     void setTalking(bool talking);
+    SDL_AudioDeviceID captureDevice() const { return m_CaptureDevice; }
     bool muted() const { return m_Muted; }
     bool pushToTalk() const { return m_Mode == Mode::PushToTalk; }
     bool active() const { return !m_Muted && (!pushToTalk() || m_Talking); }

@@ -53,6 +53,14 @@ void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
         return;
     }
 
+    if (hasPtt() && event->button == m_Shortcut.mouse) {
+        const bool pressed = event->state == SDL_PRESSED;
+        if (pressed == m_PttMouse) return;
+        m_PttMouse = pressed;
+        talk(pressed);
+        if (!m_PassThrough) return;
+    }
+
     switch (event->button)
     {
         case SDL_BUTTON_LEFT:

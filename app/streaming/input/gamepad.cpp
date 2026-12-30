@@ -45,7 +45,7 @@ SdlInputHandler::findStateForGamepad(SDL_JoystickID id)
     int i;
 
     for (i = 0; i < MAX_GAMEPADS; i++) {
-        if (m_GamepadState[i].jsId == id) {
+        if (m_GamepadState[i].controller && m_GamepadState[i].jsId == id) {
             SDL_assert(!m_MultiController || m_GamepadState[i].index == i);
             return &m_GamepadState[i];
         }
@@ -60,10 +60,14 @@ void SdlInputHandler::sendGamepadState(GamepadState* state)
 {
     SDL_assert(m_GamepadMask == 0x1 || m_MultiController);
 
+    // Local chords see all buttons. Every host snapshot masks the physical PTT binding.
+    const auto hostButtons = [this](const GamepadState& pad) {
+        return pad.buttons & ~(m_PassThrough ? 0 : pad.pttButtonMask);
+    };
+    int buttons = hostButtons(*state);
     // Handle Select+PS as the clickpad button on PS4/5 controllers without a clickpad mapping
-    int buttons = state->buttons;
     if (state->clickpadButtonEmulationEnabled) {
-        if (state->buttons == (BACK_FLAG | SPECIAL_FLAG)) {
+        if (buttons == (BACK_FLAG | SPECIAL_FLAG)) {
             buttons = MISC_FLAG;
             state->emulatedClickpadButtonDown = true;
         }
@@ -84,7 +88,7 @@ void SdlInputHandler::sendGamepadState(GamepadState* state)
     if (!m_MultiController) {
         for (int i = 0; i < MAX_GAMEPADS; i++) {
             if (m_GamepadState[i].index == state->index) {
-                buttons |= m_GamepadState[i].buttons;
+                buttons |= hostButtons(m_GamepadState[i]);
                 if (lt < m_GamepadState[i].lt) {
                     lt = m_GamepadState[i].lt;
                 }
@@ -278,6 +282,18 @@ void SdlInputHandler::handleControllerAxisEvent(SDL_ControllerAxisEvent* event)
     }
 }
 
+void SdlInputHandler::releasePttButton(GamepadState& state)
+{
+    if (!state.pttButtonMask) return;
+    // A forced release must not activate long-press mouse emulation.
+    if (m_Shortcut.pad == SDL_CONTROLLER_BUTTON_START) state.lastStartDownTime = SDL_GetTicks();
+    SDL_ControllerButtonEvent up{};
+    up.which = state.jsId;
+    up.button = m_Shortcut.pad;
+    up.state = SDL_RELEASED;
+    handleControllerButtonEvent(&up);
+}
+
 void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* event)
 {
     if (event->button >= SDL_arraysize(k_ButtonMap)) {
@@ -292,6 +308,8 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
         return;
     }
 
+    const bool ptt = hasPtt() && event->button == m_Shortcut.pad;
+    const bool consume = ptt && !m_PassThrough;
     if (m_SwapFaceButtons) {
         switch (event->button) {
         case SDL_CONTROLLER_BUTTON_A:
@@ -309,13 +327,29 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
         }
     }
 
+    if (ptt) {
+        const bool pressed = event->state == SDL_PRESSED;
+        if (pressed && state->ignoreHeldPtt) return;
+        state->ignoreHeldPtt = false;
+        if (pressed == bool(state->pttButtonMask)) return;
+        state->pttButtonMask = pressed ? k_ButtonMap[event->button] : 0;
+        if (pressed && m_PttController == -1 && m_Focused) {
+            m_PttController = event->which;
+            talk(true);
+        }
+        else if (!pressed && m_PttController == event->which) {
+            m_PttController = -1;
+            talk(false);
+        }
+    }
+
     if (event->state == SDL_PRESSED) {
         state->buttons |= k_ButtonMap[event->button];
 
         if (event->button == SDL_CONTROLLER_BUTTON_START) {
             state->lastStartDownTime = SDL_GetTicks();
         }
-        else if (state->mouseEmulationTimer != 0) {
+        else if (!consume && state->mouseEmulationTimer != 0) {
             if (event->button == SDL_CONTROLLER_BUTTON_A) {
                 LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
             }
@@ -370,7 +404,7 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
                 }
             }
         }
-        else if (state->mouseEmulationTimer != 0) {
+        else if (!consume && state->mouseEmulationTimer != 0) {
             if (event->button == SDL_CONTROLLER_BUTTON_A) {
                 LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
             }
@@ -422,7 +456,7 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
     }
 
     // Only send the gamepad state to the host if it's not in mouse emulation mode
-    if (state->mouseEmulationTimer == 0) {
+    if (!consume && state->mouseEmulationTimer == 0) {
         sendGamepadState(state);
     }
 }
@@ -591,6 +625,9 @@ void SdlInputHandler::handleControllerDeviceEvent(SDL_ControllerDeviceEvent* eve
         }
 
         state->controller = controller;
+        if (hasPtt() && m_Shortcut.pad >= 0) {
+            state->ignoreHeldPtt = SDL_GameControllerGetButton(controller, SDL_GameControllerButton(m_Shortcut.pad));
+        }
         state->jsId = SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(state->controller));
 
         hapticCaps = 0;
@@ -777,8 +814,13 @@ void SdlInputHandler::handleControllerDeviceEvent(SDL_ControllerDeviceEvent* eve
         }
     }
     else if (event->type == SDL_CONTROLLERDEVICEREMOVED) {
+        if (m_PttController == event->which) {
+            m_PttController = -1;
+            talk(false);
+        }
         state = findStateForGamepad(event->which);
         if (state != NULL) {
+            if (state->mouseEmulationTimer != 0) releasePttButton(*state);
             if (state->mouseEmulationTimer != 0) {
                 Session::get()->notifyMouseEmulationMode(false);
                 SDL_RemoveTimer(state->mouseEmulationTimer);
