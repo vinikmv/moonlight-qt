@@ -305,6 +305,11 @@ CenteredGridView {
                     visible: model.running
                 }
                 NavigableMenuItem {
+                    text: qsTr("Game video settings")
+                    enabled: model.appid > 0
+                    onTriggered: gameProfile.openFor(appModel.hostUuid(), model.appid, model.name)
+                }
+                NavigableMenuItem {
                     checkable: true
                     checked: model.directLaunch
                     text: qsTr("Direct Launch")
@@ -344,6 +349,8 @@ CenteredGridView {
             wrapMode: Text.Wrap
         }
     }
+
+    GameStreamProfile { id: gameProfile }
 
     NavigableMessageDialog {
         id: quitAppDialog

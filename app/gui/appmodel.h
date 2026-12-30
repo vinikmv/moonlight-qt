@@ -32,6 +32,8 @@ public:
 
     Q_INVOKABLE int getDirectLaunchAppIndex();
 
+    Q_INVOKABLE QString hostUuid() const { return m_Computer->uuid; }
+
     Q_INVOKABLE int getRunningAppId();
 
     Q_INVOKABLE QString getRunningAppName();

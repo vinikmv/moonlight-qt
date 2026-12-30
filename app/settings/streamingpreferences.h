@@ -3,6 +3,8 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QStringList>
+#include <QSize>
+#include <QVariantMap>
 
 class StreamingPreferences : public QObject
 {
@@ -13,6 +15,18 @@ public:
 
     Q_INVOKABLE static int
     getDefaultBitrate(int width, int height, int fps, bool yuv444);
+
+    struct StreamVideoSettings {
+        QSize resolution;
+        int fps;
+        int bitrateKbps;
+        bool hdr;
+        bool bitrateOverridden;
+    };
+
+    Q_INVOKABLE QVariantMap appVideoOverrides(const QString& hostUuid, int appId) const;
+    Q_INVOKABLE void saveAppVideoOverrides(const QString& hostUuid, int appId, const QVariantMap& overrides);
+    StreamVideoSettings videoSettingsForApp(const QString& hostUuid, int appId) const;
 
     Q_INVOKABLE void save();
 

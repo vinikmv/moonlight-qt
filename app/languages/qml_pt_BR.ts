@@ -2,7 +2,62 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="pt_BR" sourcelanguage="en_GB">
 <context>
+    <name>GameStreamProfile</name>
+    <message>
+        <source>Game video settings</source>
+        <translation>Vídeo por jogo</translation>
+    </message>
+    <message>
+        <source>Leave fields blank to use global settings.</source>
+        <translation>Deixe em branco para usar as configurações globais.</translation>
+    </message>
+    <message>
+        <source>Width</source>
+        <translation>Largura</translation>
+    </message>
+    <message>
+        <source>Height</source>
+        <translation>Altura</translation>
+    </message>
+    <message>
+        <source>Resolution</source>
+        <translation>Resolução</translation>
+    </message>
+    <message>
+        <source>Frame rate (FPS)</source>
+        <translation>Quadros por segundo</translation>
+    </message>
+    <message>
+        <source>Bitrate (kbps)</source>
+        <translation>Taxa de bits (kbps)</translation>
+    </message>
+    <message>
+        <source>Global (on)</source>
+        <translation>Global (ativado)</translation>
+    </message>
+    <message>
+        <source>Global (off)</source>
+        <translation>Global (desativado)</translation>
+    </message>
+    <message>
+        <source>On</source>
+        <translation>Ativado</translation>
+    </message>
+    <message>
+        <source>Off</source>
+        <translation>Desativado</translation>
+    </message>
+    <message>
+        <source>Use global settings</source>
+        <translation>Usar configurações globais</translation>
+    </message>
+</context>
+<context>
     <name>AppView</name>
+    <message>
+        <source>Game video settings</source>
+        <translation>Vídeo por jogo</translation>
+    </message>
     <message>
         <location filename="../gui/AppView.qml" line="143"/>
         <location filename="../gui/AppView.qml" line="299"/>
