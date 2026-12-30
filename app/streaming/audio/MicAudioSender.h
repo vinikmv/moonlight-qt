@@ -3,6 +3,8 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
+#include <condition_variable>
 #include <string>
 #include <thread>
 
@@ -32,7 +34,7 @@
 // Cross-platform: all capture is via SDL2 audio capture (pull mode). The worker
 // thread uses std::thread. No platform-specific code in this class.
 //
-// NOTE: A live LiStartConnection() session must be established before
+// Except for local Preview, a live LiStartConnection() session must be established before
 // start() is called, because LiSendMicAudioFrame() requires an active
 // moonlight-common-c session. Wiring to the session lifecycle is done in C3.
 class MicAudioSender
@@ -45,8 +47,18 @@ public:
     MicAudioSender(const MicAudioSender&) = delete;
     MicAudioSender& operator=(const MicAudioSender&) = delete;
 
-    bool start(const std::string& captureDeviceName = std::string());
+    enum class Mode { Open, PushToTalk, Preview };
+    bool start(const std::string& captureDeviceName = {}, Mode mode = Mode::Open);
     void stop();
+    void setMuted(bool muted);
+    void setTalking(bool talking);
+    bool muted() const { return m_Muted; }
+    bool pushToTalk() const { return m_Mode == Mode::PushToTalk; }
+    bool active() const { return !m_Muted && (!pushToTalk() || m_Talking); }
+    int level() const { return m_Level.load(); }
+    unsigned captured() const { return m_Captured.load(); }
+    unsigned sent() const { return m_Sent.load(); }
+    unsigned errors() const { return m_Errors.load(); }
 
 #ifdef DEBUG_MIC_AB_CAPTURE
     // armDebugCapture — debug A/B capture trigger (UPSTREAM-PR DEFENSIVE NOTE:
@@ -65,6 +77,16 @@ public:
 
 private:
     void runWorker();
+    void updateCapture();
+
+    Mode m_Mode = Mode::Open;
+    bool m_Muted = false;
+    bool m_Talking = false;
+    std::mutex m_SendLock;
+    std::condition_variable m_Ready;
+    std::atomic<unsigned> m_Generation{0};
+    std::atomic<int> m_Level{0};
+    std::atomic<unsigned> m_Captured{0}, m_Sent{0}, m_Errors{0};
 
     SDL_AudioDeviceID  m_CaptureDevice;
     OpusEncoder*       m_Encoder;

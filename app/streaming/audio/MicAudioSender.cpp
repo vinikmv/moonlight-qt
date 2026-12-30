@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <cstdlib>
 #include <string>
 
 #ifdef DEBUG_MIC_AB_CAPTURE
@@ -251,9 +252,9 @@ MicAudioSender::~MicAudioSender()
     stop();
 }
 
-bool MicAudioSender::start(const std::string& captureDeviceName)
+bool MicAudioSender::start(const std::string& captureDeviceName, Mode mode)
 {
-    SDL_assert(m_CaptureDevice == 0);
+    if (m_CaptureDevice || m_WorkerThread.joinable()) return false;
     SDL_assert(m_Encoder == nullptr);
     SDL_assert(!m_WorkerThread.joinable());
 
@@ -319,29 +320,31 @@ bool MicAudioSender::start(const std::string& captureDeviceName)
         return false;
     }
 
-    // Create the Opus encoder.
-    // See encoder configuration notes in the anonymous namespace above for
-    // why OPUS_APPLICATION_VOIP is used and why OPUS_SET_DTX is not called.
-    int err = OPUS_OK;
-    m_Encoder = opus_encoder_create(kSampleRate, kChannels, OPUS_APPLICATION_VOIP, &err);
-    if (m_Encoder == nullptr || err != OPUS_OK) {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                    "MicAudioSender: opus_encoder_create failed: %d", err);
-        SDL_CloseAudioDevice(m_CaptureDevice);
-        m_CaptureDevice = 0;
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        return false;
-    }
+    if (mode != Mode::Preview) {
+        // Create the Opus encoder.
+        // See encoder configuration notes in the anonymous namespace above for
+        // why OPUS_APPLICATION_VOIP is used and why OPUS_SET_DTX is not called.
+        int err = OPUS_OK;
+        m_Encoder = opus_encoder_create(kSampleRate, kChannels, OPUS_APPLICATION_VOIP, &err);
+        if (m_Encoder == nullptr || err != OPUS_OK) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                        "MicAudioSender: opus_encoder_create failed: %d", err);
+            SDL_CloseAudioDevice(m_CaptureDevice);
+            m_CaptureDevice = 0;
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            return false;
+        }
 
-    if (opus_encoder_ctl(m_Encoder, OPUS_SET_BITRATE(kBitrate)) != OPUS_OK) {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                    "MicAudioSender: OPUS_SET_BITRATE(%d) failed", kBitrate);
-        opus_encoder_destroy(m_Encoder);
-        m_Encoder = nullptr;
-        SDL_CloseAudioDevice(m_CaptureDevice);
-        m_CaptureDevice = 0;
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        return false;
+        if (opus_encoder_ctl(m_Encoder, OPUS_SET_BITRATE(kBitrate)) != OPUS_OK) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                        "MicAudioSender: OPUS_SET_BITRATE(%d) failed", kBitrate);
+            opus_encoder_destroy(m_Encoder);
+            m_Encoder = nullptr;
+            SDL_CloseAudioDevice(m_CaptureDevice);
+            m_CaptureDevice = 0;
+            SDL_QuitSubSystem(SDL_INIT_AUDIO);
+            return false;
+        }
     }
 
     SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -351,11 +354,15 @@ bool MicAudioSender::start(const std::string& captureDeviceName)
                 have.freq, (unsigned)have.format,
                 (unsigned)have.channels, (unsigned)have.samples);
 
+    m_Mode = mode;
+    m_Talking = m_Muted = false;
+    m_Captured = 0;
+    m_Sent = 0;
+    m_Errors = 0;
+    m_Level = 0;
     m_Stopping.store(false, std::memory_order_relaxed);
 
-    // Unpause so the device starts filling the SDL queue before the worker
-    // first calls SDL_GetQueuedAudioSize().
-    SDL_PauseAudioDevice(m_CaptureDevice, 0);
+    if (active()) SDL_PauseAudioDevice(m_CaptureDevice, 0);
 
     m_WorkerThread = std::thread(&MicAudioSender::runWorker, this);
 
@@ -363,6 +370,38 @@ bool MicAudioSender::start(const std::string& captureDeviceName)
                 "MicAudioSender: started (48 kHz mono, VOIP, 20 ms, %d kbit/s)",
                 kBitrate / 1000);
     return true;
+}
+
+void MicAudioSender::setMuted(bool muted)
+{
+    std::lock_guard<std::mutex> lock(m_SendLock);
+    if (m_Muted == muted) return;
+    m_Muted = muted;
+    if (muted) m_Talking = false;
+    updateCapture();
+}
+
+void MicAudioSender::setTalking(bool talking)
+{
+    std::lock_guard<std::mutex> lock(m_SendLock);
+    if (!pushToTalk() || m_Muted || m_Talking == talking) return;
+    m_Talking = talking;
+    updateCapture();
+}
+
+void MicAudioSender::updateCapture()
+{
+    if (!m_CaptureDevice) return;
+    // Drop queued and partially read audio across every mute/PTT transition.
+    ++m_Generation;
+    SDL_PauseAudioDevice(m_CaptureDevice, 1);
+    SDL_ClearQueuedAudio(m_CaptureDevice);
+    m_Level = 0;
+    if (m_Encoder) opus_encoder_ctl(m_Encoder, OPUS_RESET_STATE);
+    if (active()) {
+        SDL_PauseAudioDevice(m_CaptureDevice, 0);
+        m_Ready.notify_one();
+    }
 }
 
 void MicAudioSender::stop()
@@ -373,12 +412,17 @@ void MicAudioSender::stop()
         return;
     }
 
-    m_Stopping.store(true, std::memory_order_relaxed);
+    {
+        std::lock_guard<std::mutex> lock(m_SendLock);
+        m_Stopping = true;
+    }
+    m_Ready.notify_one();
 
     if (m_WorkerThread.joinable()) {
         m_WorkerThread.join();
     }
 
+    m_Level = 0;
     if (m_CaptureDevice != 0) {
         SDL_PauseAudioDevice(m_CaptureDevice, 1);
         SDL_CloseAudioDevice(m_CaptureDevice);
@@ -479,6 +523,12 @@ void MicAudioSender::runWorker()
     uint16_t seqNumber = 0;
 
     while (!m_Stopping.load(std::memory_order_relaxed)) {
+        std::unique_lock<std::mutex> lock(m_SendLock);
+        m_Ready.wait(lock, [this] { return m_Stopping || active(); });
+        if (m_Stopping) break;
+        const unsigned generation = m_Generation;
+        lock.unlock();
+
         // --- Accumulate a full 20 ms frame across as many SDL_DequeueAudio
         //     calls as needed.
         //
@@ -493,7 +543,7 @@ void MicAudioSender::runWorker()
         // the buffer boundary, causing heap corruption (or stack overrun when
         // the buffer is stack-allocated).
         size_t bytes_filled = 0;
-        while (bytes_filled < kFrameBytes &&
+        while (bytes_filled < kFrameBytes && generation == m_Generation &&
                !m_Stopping.load(std::memory_order_relaxed)) {
             if (SDL_GetQueuedAudioSize(m_CaptureDevice) == 0) {
                 SDL_Delay(2);
@@ -520,10 +570,17 @@ void MicAudioSender::runWorker()
         if (m_Stopping.load(std::memory_order_relaxed)) {
             break;
         }
-        if (bytes_filled != kFrameBytes) {
-            // Partial frame on a non-stopping exit — shouldn't happen, skip.
-            continue;
+        lock.lock();
+        if (m_Stopping || generation != m_Generation || bytes_filled != kFrameBytes) continue;
+
+        const auto* samples = reinterpret_cast<const opus_int16*>(pcmBuf.get());
+        int peak = 0;
+        for (int i = 0; i < kFrameSamples; ++i) {
+            peak = std::max(peak, std::abs(int(samples[i])));
         }
+        m_Level = std::max(peak * 100 / 32768, m_Level.load() * 9 / 10);
+        ++m_Captured;
+        if (m_Mode == Mode::Preview) continue;
 
 #ifdef DEBUG_MIC_AB_CAPTURE
         // Pre-encode capture tap. Pure write of raw s16 PCM samples — no
@@ -583,12 +640,13 @@ void MicAudioSender::runWorker()
         // Encode the PCM frame.
         opus_int32 encodedLen = opus_encode(
             m_Encoder,
-            reinterpret_cast<const opus_int16*>(pcmBuf.get()),
+            samples,
             kFrameSamples,
             opusBuf,
             static_cast<opus_int32>(sizeof(opusBuf)));
 
         if (encodedLen < 0) {
+            ++m_Errors;
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                         "MicAudioSender: opus_encode failed: %d", (int)encodedLen);
             continue;
@@ -603,11 +661,14 @@ void MicAudioSender::runWorker()
             static_cast<int>(encodedLen),
             seqNumber);
         if (sendResult < 0) {
+            ++m_Errors;
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                         "MicAudioSender: LiSendMicAudioFrame returned %d (seq %u)",
                         sendResult, (unsigned)seqNumber);
         }
-
+        else {
+            ++m_Sent;
+        }
         ++seqNumber;
     }
 }

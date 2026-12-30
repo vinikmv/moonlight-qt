@@ -81,6 +81,7 @@ Flickable {
     }
 
     StackView.onDeactivating: {
+        micControls.stopTest()
         SdlGamepadKeyNavigation.setUiNavMode(false)
 
         // Save the prefs so the Session can observe the changes
@@ -1050,6 +1051,7 @@ Flickable {
                         id: micCaptureDeviceListModel
                     }
                     onActivated: {
+                        micControls.stopTest()
                         StreamingPreferences.micCaptureDevice = micCaptureDeviceListModel.get(currentIndex).val
                     }
 
@@ -1057,6 +1059,12 @@ Flickable {
                     ToolTip.timeout: 5000
                     ToolTip.visible: hovered
                     ToolTip.text: qsTr("Choose a built-in or USB microphone to avoid switching Bluetooth headphones into hands-free call mode.")
+                }
+
+                MicrophoneControls {
+                    id: micControls
+                    width: parent.width
+                    visible: streamMicCheck.checked
                 }
             }
         }

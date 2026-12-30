@@ -159,6 +159,7 @@ void StreamingPreferences::reload()
     reverseScrollDirection = settings.value(SER_REVERSESCROLL, false).toBool();
     swapFaceButtons = settings.value(SER_SWAPFACEBUTTONS, false).toBool();
     keepAwake = settings.value(SER_KEEPAWAKE, true).toBool();
+    micPushToTalk = settings.value("micpushtotalk", false).toBool();
     streamMicToHost = settings.value(SER_STREAMMIC, false).toBool();
     micCaptureDevice = settings.value(SER_MIC_CAPTURE_DEVICE, QString()).toString();
     videoSharpness = qBound(0, settings.value(SER_SHARPNESS, 0).toInt(), 100);
@@ -408,6 +409,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_SWAPFACEBUTTONS, swapFaceButtons);
     settings.setValue(SER_CAPTURESYSKEYS, captureSysKeysMode);
     settings.setValue(SER_KEEPAWAKE, keepAwake);
+    settings.setValue("micpushtotalk", micPushToTalk);
     settings.setValue(SER_STREAMMIC, streamMicToHost);
     settings.setValue(SER_MIC_CAPTURE_DEVICE, micCaptureDevice);
     settings.setValue(SER_SHARPNESS, qBound(0, videoSharpness, 100));

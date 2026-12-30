@@ -720,7 +720,54 @@
     </message>
 </context>
 <context>
+    <name>MicrophoneControls</name>
+    <message>
+        <source>Push to talk (hold F8)</source>
+        <translation>Pressione F8 para falar (segure)</translation>
+    </message>
+    <message>
+        <source>Ctrl+Alt+Shift+B mutes or unmutes during streaming. Push to talk applies on the next connection.</source>
+        <translation>Ctrl+Alt+Shift+B silencia ou reativa o microfone. O modo de falar com F8 vale na próxima conexão.</translation>
+    </message>
+    <message>
+        <source>Stop test</source>
+        <translation>Parar teste</translation>
+    </message>
+    <message>
+        <source>Test microphone (10 s)</source>
+        <translation>Testar microfone (10 s)</translation>
+    </message>
+    <message>
+        <source>Microphone level</source>
+        <translation>Nível do microfone</translation>
+    </message>
+    <message>
+        <source>Cannot open the microphone. Check the input device and permissions.</source>
+        <translation>Não foi possível abrir o microfone. Verifique o dispositivo e as permissões.</translation>
+    </message>
+    <message>
+        <source>Local level only. No recording or transmission.</source>
+        <translation>Apenas nível local. Sem gravação ou transmissão.</translation>
+    </message>
+</context>
+<context>
     <name>SettingsView</name>
+    <message>
+        <source>Microphone</source>
+        <translation>Microfone</translation>
+    </message>
+    <message>
+        <source>System default</source>
+        <translation>Padrão do sistema</translation>
+    </message>
+    <message>
+        <source>%1 (Unavailable)</source>
+        <translation>%1 (indisponível)</translation>
+    </message>
+    <message>
+        <source>Choose a built-in or USB microphone to avoid switching Bluetooth headphones into hands-free call mode.</source>
+        <translation>Escolha o microfone integrado ou USB para evitar que o fone Bluetooth entre em modo de chamada.</translation>
+    </message>
     <message>
         <source>Frame rate at launch</source>
         <translation>FPS ao iniciar</translation>
@@ -1270,12 +1317,12 @@
     <message>
         <location filename="../gui/SettingsView.qml" line="946"/>
         <source>Stream client microphone to host</source>
-        <translation type="unfinished"></translation>
+        <translation>Enviar microfone para o PC remoto</translation>
     </message>
     <message>
         <location filename="../gui/SettingsView.qml" line="956"/>
         <source>Send your microphone audio to the host. The host must be running a build that supports this. Takes effect at the start of the next stream.</source>
-        <translation type="unfinished"></translation>
+        <translation>O PC remoto precisa aceitar o envio de voz. A alteração vale na próxima conexão.</translation>
     </message>
 </context>
 <context>

@@ -16,6 +16,8 @@ private slots:
 
         auto prefs = StreamingPreferences::get();
         QVERIFY(!prefs->streamMicToHost);
+        QVERIFY(!prefs->micPushToTalk);
+        prefs->micPushToTalk = true;
         prefs->streamMicToHost = true;
         prefs->micCaptureDevice = "Test device";
         prefs->enableHdr = true;
@@ -28,9 +30,11 @@ private slots:
         prefs->saveAppVideoOverrides("pc1", 7, {{"resolution", QSize(2560, 1440)},
                                                  {"fps", 120}, {"hdr", false}});
         prefs->streamMicToHost = false;
+        prefs->micPushToTalk = false;
         prefs->micCaptureDevice.clear();
         prefs->reload();
         QVERIFY(prefs->streamMicToHost);
+        QVERIFY(prefs->micPushToTalk);
         QCOMPARE(prefs->micCaptureDevice, QString("Test device"));
         QCOMPARE(prefs->fpsMode, 2);
         QCOMPARE(prefs->videoSettingsForApp("pc1", 7, 144).fps, 120);

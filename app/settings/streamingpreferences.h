@@ -167,6 +167,7 @@ public:
     Q_PROPERTY(bool swapMouseButtons MEMBER swapMouseButtons NOTIFY mouseButtonsChanged)
     Q_PROPERTY(bool muteOnFocusLoss MEMBER muteOnFocusLoss NOTIFY muteOnFocusLossChanged)
     Q_PROPERTY(bool backgroundGamepad MEMBER backgroundGamepad NOTIFY backgroundGamepadChanged)
+    Q_PROPERTY(bool micPushToTalk MEMBER micPushToTalk NOTIFY micPushToTalkChanged)
     Q_PROPERTY(bool streamMicToHost MEMBER streamMicToHost NOTIFY streamMicToHostChanged)
     Q_PROPERTY(QString micCaptureDevice MEMBER micCaptureDevice NOTIFY micCaptureDeviceChanged)
     Q_PROPERTY(int videoSharpness MEMBER videoSharpness NOTIFY videoSharpnessChanged)
@@ -210,6 +211,7 @@ public:
     bool reverseScrollDirection;
     bool swapFaceButtons;
     bool keepAwake;
+    bool micPushToTalk;
     bool streamMicToHost;
     QString micCaptureDevice;
     // Luma sharpening strength applied by the renderer (0 = off, 100 = max)
@@ -266,6 +268,7 @@ signals:
     void swapFaceButtonsChanged();
     void captureSysKeysModeChanged();
     void keepAwakeChanged();
+    void micPushToTalkChanged();
     void streamMicToHostChanged();
     void micCaptureDeviceChanged();
     void videoSharpnessChanged();

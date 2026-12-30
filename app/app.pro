@@ -235,6 +235,7 @@ HEADERS += \
     streaming/audio/renderers/sdl.h \
     streaming/audio/MicAudioSender.h \
     gui/computermodel.h \
+    gui/microphonepreview.h \
     gui/appmodel.h \
     streaming/video/decoder.h \
     streaming/bandwidth.h \
