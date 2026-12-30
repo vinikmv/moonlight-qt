@@ -919,9 +919,7 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
 
         ret = snprintf(&output[offset],
                        length - offset,
-                       "Incoming frame rate from network: %.2f FPS\n"
-                       "Decoding frame rate: %.2f FPS\n"
-                       "Rendering frame rate: %.2f FPS\n",
+                       "FPS in / decoded / rendered: %.2f / %.2f / %.2f\n",
                        stats.receivedFps,
                        stats.decodedFps,
                        stats.renderedFps);
@@ -936,7 +934,7 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
     if (stats.framesWithHostProcessingLatency > 0) {
         ret = snprintf(&output[offset],
                        length - offset,
-                       "Host processing latency min/max/average: %.1f/%.1f/%.1f ms\n",
+                       "Host min/max/avg: %.1f/%.1f/%.1f ms\n",
                        (float)stats.minHostProcessingLatency / 10,
                        (float)stats.maxHostProcessingLatency / 10,
                        (float)stats.totalHostProcessingLatency / 10 / stats.framesWithHostProcessingLatency);
@@ -975,17 +973,13 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
 
     ret = snprintf(&output[offset], length - offset,
                    "Host cadence (RTP, last 20 s): %s\n"
-                   "Missing incoming frames (estimated): %s\n"
-                   "Frames dropped by client pacer: %s\n"
-                   "Average network latency: %s\n"
-                   "Frame reassembly: %s\n"
-                   "Average wait before decoding: %s\n"
-                   "Average decoding time: %s\n"
-                   "Average frame queue delay: %s\n"
-                   "Rendering time (including V-Sync): %s\n"
+                   "Missing input (est.): %s   Client drops: %s\n"
+                   "Network RTT: %s   Reassembly: %s\n"
+                   "Decode wait: %s   Decoding: %s\n"
+                   "Queue: %s   Render (incl. V-Sync): %s\n"
                    "Local pipeline (est., excludes display): %s\n"
                    "Render interval P95 / P99: %s\n%s"
-                   "Interval (green) / queue (blue) - line = 1 frame\n",
+                   "Interval (green) / queue (blue) - line = 1 frame",
                    cadence ? (QByteArray::number(*cadence, 'f', 1) + "%").constData() : "N/A",
                    percent(stats.networkDroppedFrames, stats.totalFrames).constData(),
                    percent(stats.pacerDroppedFrames, stats.decodedFrames).constData(),
