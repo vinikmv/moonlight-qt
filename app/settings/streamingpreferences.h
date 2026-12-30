@@ -168,6 +168,7 @@ public:
     Q_PROPERTY(bool muteOnFocusLoss MEMBER muteOnFocusLoss NOTIFY muteOnFocusLossChanged)
     Q_PROPERTY(bool backgroundGamepad MEMBER backgroundGamepad NOTIFY backgroundGamepadChanged)
     Q_PROPERTY(QString micShortcut MEMBER micShortcut NOTIFY micShortcutChanged)
+    Q_PROPERTY(bool showMicOverlay MEMBER showMicOverlay NOTIFY showMicOverlayChanged)
     Q_PROPERTY(bool micPassThrough MEMBER micPassThrough NOTIFY micPassThroughChanged)
     Q_PROPERTY(bool micShortcutCorrected MEMBER micShortcutCorrected NOTIFY micShortcutCorrectedChanged)
     Q_INVOKABLE QString shortcutLabel(const QString& name) const;
@@ -216,6 +217,7 @@ public:
     bool swapFaceButtons;
     bool keepAwake;
     QString micShortcut;
+    bool showMicOverlay;
     bool micPassThrough;
     bool micShortcutCorrected;
     bool micPushToTalk;
@@ -276,6 +278,7 @@ signals:
     void captureSysKeysModeChanged();
     void keepAwakeChanged();
     void micShortcutChanged();
+    void showMicOverlayChanged();
     void micPassThroughChanged();
     void micShortcutCorrectedChanged();
     void micPushToTalkChanged();

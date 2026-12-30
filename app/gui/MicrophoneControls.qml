@@ -59,6 +59,16 @@ Column {
         onTriggered: controls.stopTest()
     }
     CheckBox {
+        width: parent.width
+        visible: Qt.platform.os === "windows"
+        text: qsTr("Show microphone indicator while streaming")
+        checked: StreamingPreferences.showMicOverlay
+        onToggled: StreamingPreferences.showMicOverlay = checked
+        ToolTip.visible: hovered
+        ToolTip.delay: 750
+        ToolTip.text: qsTr("When off, the indicator still appears with statistics (Ctrl+Alt+Shift+S) and briefly after muting or unmuting.")
+    }
+    CheckBox {
         id: ptt
         width: parent.width
         text: qsTr("Push to talk")

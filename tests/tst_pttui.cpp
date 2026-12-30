@@ -160,6 +160,23 @@ private slots:
         QVERIFY(prefs->micPassThrough && prefs->micPushToTalk);
     }
 #ifdef Q_OS_WIN
+    void indicatorPreference() {
+        const auto label = QStringLiteral("Exibir indicador do microfone durante a transmissão");
+        QVERIFY(!prefs->showMicOverlay);
+        click(label);
+        QVERIFY(prefs->showMicOverlay);
+        prefs->save();
+        prefs->showMicOverlay = false;
+        prefs->reload();
+        QVERIFY(prefs->showMicOverlay);
+        screenshot("indicator-enabled");
+        click("Segurar para falar");
+        QVERIFY(!prefs->micPushToTalk);
+        click(label);
+        QVERIFY(!prefs->showMicOverlay);
+        screenshot("indicator-hidden");
+        click("Segurar para falar");
+    }
     void indicator() {
         struct Renderer : Overlay::IOverlayRenderer {
             void notifyOverlayUpdated(Overlay::OverlayType) override {}

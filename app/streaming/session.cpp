@@ -2063,14 +2063,14 @@ void Session::exec()
     SDL_Event event;
 #ifdef Q_OS_WIN32
     uint32_t nextMicUpdate = SDL_GetTicks();
-    const uint32_t micWarningEnd = nextMicUpdate + 8000;
+    MicOverlayVisibility micOverlay(nextMicUpdate, m_MicAudioSender != nullptr);
 #endif
     for (;;) {
 #ifdef Q_OS_WIN32
         const uint32_t now = SDL_GetTicks();
         if (m_Preferences->streamMicToHost && m_VideoDecoder && SDL_TICKS_PASSED(now, nextMicUpdate)) {
-            if (m_MicAudioSender || !SDL_TICKS_PASSED(now, micWarningEnd) ||
-                    m_OverlayManager.isOverlayEnabled(Overlay::OverlayDebug)) {
+            if (micOverlay.visible(now, m_MicAudioSender != nullptr, m_MicAudioSender && m_MicAudioSender->muted(),
+                                   m_Preferences->showMicOverlay, m_OverlayManager.isOverlayEnabled(Overlay::OverlayDebug))) {
                 updateMicOverlay();
             }
             else {

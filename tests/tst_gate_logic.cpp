@@ -18,6 +18,26 @@ class TstGateLogic : public QObject
     Q_OBJECT
 
 private slots:
+    void test_micOverlay()
+    {
+        MicOverlayVisibility overlay(100, true);
+        QVERIFY(!overlay.visible(100, true, false, false, false));
+        QVERIFY(overlay.visible(200, true, false, false, true));
+        QVERIFY(!overlay.visible(300, true, false, false, false));
+        QVERIFY(overlay.visible(400, true, false, true, false));
+
+        QVERIFY(overlay.visible(500, true, true, false, false));
+        QVERIFY(overlay.visible(2499, true, true, false, false));
+        QVERIFY(!overlay.visible(2500, true, true, false, false));
+        QVERIFY(overlay.visible(2600, true, false, false, false));
+        QVERIFY(!overlay.visible(4600, true, false, false, false));
+
+        MicOverlayVisibility failed(100, false);
+        QVERIFY(failed.visible(8099, false, false, false, false));
+        QVERIFY(!failed.visible(8100, false, false, true, false));
+        QVERIFY(failed.visible(8200, false, false, false, true));
+    }
+
     void test_gateDecision_data()
     {
         QTest::addColumn<bool>("toggle");

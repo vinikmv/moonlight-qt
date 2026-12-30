@@ -737,6 +737,14 @@
 <context>
     <name>MicrophoneControls</name>
     <message>
+        <source>Show microphone indicator while streaming</source>
+        <translation>Exibir indicador do microfone durante a transmissão</translation>
+    </message>
+    <message>
+        <source>When off, the indicator still appears with statistics (Ctrl+Alt+Shift+S) and briefly after muting or unmuting.</source>
+        <translation>Mesmo desmarcado, o indicador aparece nas estatísticas (Ctrl+Alt+Shift+S) e por alguns segundos ao silenciar ou reativar o microfone.</translation>
+    </message>
+    <message>
         <source>Push to talk</source>
         <translation>Segurar para falar</translation>
     </message>

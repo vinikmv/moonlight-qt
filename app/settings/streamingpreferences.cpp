@@ -164,6 +164,7 @@ void StreamingPreferences::reload()
     const Hotkey::Shortcut shortcut(micShortcut);
     micShortcutCorrected = !shortcut.valid() || shortcut.reserved();
     if (micShortcutCorrected) micShortcut = "F8";
+    showMicOverlay = settings.value("showmicoverlay", false).toBool();
     micPassThrough = settings.value("micpassthrough", false).toBool();
     micPushToTalk = settings.value("micpushtotalk", false).toBool();
     streamMicToHost = settings.value(SER_STREAMMIC, false).toBool();
@@ -421,6 +422,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_CAPTURESYSKEYS, captureSysKeysMode);
     settings.setValue(SER_KEEPAWAKE, keepAwake);
     settings.setValue("micshortcut", micShortcut);
+    settings.setValue("showmicoverlay", showMicOverlay);
     settings.setValue("micpassthrough", micPassThrough);
     settings.setValue("micpushtotalk", micPushToTalk);
     settings.setValue(SER_STREAMMIC, streamMicToHost);
