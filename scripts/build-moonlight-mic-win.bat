@@ -105,7 +105,8 @@ rem Portable mode: settings are stored next to the executable.
 echo. > "%DEPLOY_DIR%\portable.dat"
 
 if exist "%PACKAGE%" del /f /q "%PACKAGE%"
-powershell -NoProfile -Command "Compress-Archive -Path '%DEPLOY_DIR%\*' -DestinationPath '%PACKAGE%'"
+powershell -NoProfile -Command "$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory($env:DEPLOY_DIR, $env:PACKAGE)" || exit /b 1
+if not exist "%PACKAGE%" exit /b 1
 
 echo.
 echo BUILD SUCCESSFUL
