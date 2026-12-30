@@ -763,6 +763,8 @@ void FFmpegVideoDecoder::addVideoStats(VIDEO_STATS& src, VIDEO_STATS& dst)
     dst.networkDroppedFrames += src.networkDroppedFrames;
     dst.pacerDroppedFrames += src.pacerDroppedFrames;
     dst.totalReassemblyTimeUs += src.totalReassemblyTimeUs;
+    dst.timedDecodeFrames += src.timedDecodeFrames;
+    dst.totalDecodeWaitUs += src.totalDecodeWaitUs;
     dst.totalDecodeTimeUs += src.totalDecodeTimeUs;
     dst.totalPacerTimeUs += src.totalPacerTimeUs;
     dst.totalRenderTimeUs += src.totalRenderTimeUs;
@@ -943,43 +945,40 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
         offset += ret;
     }
 
-    if (stats.renderedFrames != 0) {
-        char rttString[32];
+    const auto average = [](uint64_t us, uint32_t count) {
+        return count ? QByteArray::number(us / 1000.0 / count, 'f', 2) + " ms" : QByteArray("N/A");
+    };
+    const auto percent = [](uint32_t count, uint32_t total) {
+        return total ? QByteArray::number(100.0 * count / total, 'f', 2) + "%" : QByteArray("N/A");
+    };
+    const auto cadence = m_IncomingFrameTiming.score();
+    const auto rtt = stats.lastRtt ? QByteArray::number(stats.lastRtt) + " ms (variance: " +
+                                     QByteArray::number(stats.lastRttVariance) + " ms)" : QByteArray("N/A");
 
-        if (stats.lastRtt != 0) {
-            snprintf(rttString, sizeof(rttString), "%u ms (variance: %u ms)", stats.lastRtt, stats.lastRttVariance);
-        }
-        else {
-            snprintf(rttString, sizeof(rttString), "N/A");
-        }
-
-        ret = snprintf(&output[offset],
-                       length - offset,
-                       "Frames dropped by your network connection: %.2f%%\n"
-                       "Frames dropped due to network jitter: %.2f%%\n"
-                       "Average network latency: %s\n"
-                       "Average decoding time: %.2f ms\n"
-                       "Average frame queue delay: %.2f ms\n"
-                       "Average rendering time (including monitor V-sync latency): %.2f ms\n",
-                       (float)stats.networkDroppedFrames / stats.totalFrames * 100,
-                       (float)stats.pacerDroppedFrames / stats.decodedFrames * 100,
-                       rttString,
-                       (double)(stats.totalDecodeTimeUs / 1000.0) / stats.decodedFrames,
-                       (double)(stats.totalPacerTimeUs / 1000.0) / stats.renderedFrames,
-                       (double)(stats.totalRenderTimeUs / 1000.0) / stats.renderedFrames);
-        if (ret < 0 || ret >= length - offset) {
-            SDL_assert(false);
-            return;
-        }
-
-        offset += ret;
-    }
+    ret = snprintf(&output[offset], length - offset,
+                   "Host cadence (RTP, last 20 s): %s\n"
+                   "Missing incoming frames (estimated): %s\n"
+                   "Frames dropped by client pacer: %s\n"
+                   "Average network latency: %s\n"
+                   "Average wait before decoding: %s\n"
+                   "Average decoding time: %s\n"
+                   "Average frame queue delay: %s\n"
+                   "Average rendering time (including monitor V-sync latency): %s\n",
+                   cadence ? (QByteArray::number(*cadence, 'f', 1) + "%").constData() : "N/A",
+                   percent(stats.networkDroppedFrames, stats.totalFrames).constData(),
+                   percent(stats.pacerDroppedFrames, stats.decodedFrames).constData(),
+                   rtt.constData(),
+                   average(stats.totalDecodeWaitUs, stats.timedDecodeFrames).constData(),
+                   average(stats.totalDecodeTimeUs, stats.timedDecodeFrames).constData(),
+                   average(stats.totalPacerTimeUs, stats.renderedFrames).constData(),
+                   average(stats.totalRenderTimeUs, stats.renderedFrames).constData());
+    SDL_assert(ret >= 0 && ret < length - offset);
 }
 
 void FFmpegVideoDecoder::logVideoStats(VIDEO_STATS& stats, const char* title)
 {
     if (stats.renderedFps > 0 || stats.renderedFrames != 0) {
-        char videoStatsStr[512];
+        char videoStatsStr[1024];
         stringifyVideoStats(stats, videoStatsStr, sizeof(videoStatsStr));
 
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -2057,13 +2056,13 @@ void FFmpegVideoDecoder::decoderThreadProc()
                     frame->pkt_dts = LiGetMicroseconds();
 
                     if (!m_FrameInfoQueue.isEmpty()) {
-                        // Data buffers in the DU are not valid here!
-                        DECODE_UNIT du = m_FrameInfoQueue.dequeue();
-
-                        // Count time in avcodec_send_packet() and avcodec_receive_frame()
-                        // as time spent decoding. Also count time spent in the decode unit
-                        // queue because that's directly caused by decoder latency.
-                        m_ActiveWndVideoStats.totalDecodeTimeUs += (LiGetMicroseconds() - du.enqueueTimeUs);
+                        const auto du = m_FrameInfoQueue.dequeue();
+                        const auto decodedUs = static_cast<uint64_t>(frame->pkt_dts);
+                        if (du.enqueueTimeUs && du.enqueueTimeUs <= du.submitTimeUs && du.submitTimeUs <= decodedUs) {
+                            m_ActiveWndVideoStats.totalDecodeWaitUs += du.submitTimeUs - du.enqueueTimeUs;
+                            m_ActiveWndVideoStats.totalDecodeTimeUs += decodedUs - du.submitTimeUs;
+                            m_ActiveWndVideoStats.timedDecodeFrames++;
+                        }
 
                         // Store the presentation time (90 kHz timebase)
                         frame->pts = (int64_t)du.rtpTimestamp;
@@ -2138,15 +2137,20 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
         return DR_NEED_IDR;
     }
 
-    if (!m_LastFrameNumber) {
+    const auto frameNumber = static_cast<uint32_t>(du->frameNumber);
+    m_IncomingFrameTiming.observe(frameNumber, du->rtpTimestamp);
+    if (!m_ActiveWndVideoStats.measurementStartUs) {
         m_ActiveWndVideoStats.measurementStartUs = LiGetMicroseconds();
-        m_LastFrameNumber = du->frameNumber;
+        m_LastFrameNumber = frameNumber;
     }
     else {
-        // Any frame number greater than m_LastFrameNumber + 1 represents a dropped frame
-        m_ActiveWndVideoStats.networkDroppedFrames += du->frameNumber - (m_LastFrameNumber + 1);
-        m_ActiveWndVideoStats.totalFrames += du->frameNumber - (m_LastFrameNumber + 1);
-        m_LastFrameNumber = du->frameNumber;
+        // Ignore duplicates and reordered frames, including across wraparound.
+        const uint32_t delta = frameNumber - m_LastFrameNumber;
+        if (delta && delta < 0x80000000U) {
+            m_ActiveWndVideoStats.networkDroppedFrames += delta - 1;
+            m_ActiveWndVideoStats.totalFrames += delta - 1;
+            m_LastFrameNumber = frameNumber;
+        }
     }
 
     m_BwTracker.AddBytes(du->fullLength);
@@ -2216,6 +2220,7 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
 
     m_ActiveWndVideoStats.totalReassemblyTimeUs += (du->enqueueTimeUs - du->receiveTimeUs);
 
+    const auto submitTimeUs = LiGetMicroseconds();
     err = avcodec_send_packet(m_VideoDecoderCtx, m_Pkt);
     if (err < 0) {
         char errorstring[512];
@@ -2252,7 +2257,7 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
         return DR_NEED_IDR;
     }
 
-    m_FrameInfoQueue.enqueue(*du);
+    m_FrameInfoQueue.enqueue({du->frameNumber, du->rtpTimestamp, du->enqueueTimeUs, submitTimeUs});
 
     m_FramesIn++;
     return DR_OK;

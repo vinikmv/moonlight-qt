@@ -1,5 +1,6 @@
 #pragma once
 
+#include "incomingframetiming.h"
 #include <functional>
 #include <QByteArray>
 #include <QQueue>
@@ -124,7 +125,8 @@ private:
     int m_FramesIn;
     int m_FramesOut;
 
-    int m_LastFrameNumber;
+    IncomingFrameTiming m_IncomingFrameTiming;
+    uint32_t m_LastFrameNumber;
     int m_StreamFps;
     int m_OriginalVideoWidth;
     int m_OriginalVideoHeight;
@@ -135,8 +137,13 @@ private:
     SDL_Thread* m_DecoderThread;
     SDL_atomic_t m_DecoderThreadShouldQuit;
 
-    // Data buffers in the queued DU are not valid
-    QQueue<DECODE_UNIT> m_FrameInfoQueue;
+    struct FrameInfo {
+        int frameNumber;
+        uint32_t rtpTimestamp;
+        uint64_t enqueueTimeUs;
+        uint64_t submitTimeUs;
+    };
+    QQueue<FrameInfo> m_FrameInfoQueue;
 
     static const uint8_t k_H264TestFrame[];
     static const uint8_t k_HEVCMainTestFrame[];
