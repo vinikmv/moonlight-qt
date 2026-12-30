@@ -259,6 +259,7 @@ ffmpeg {
         streaming/video/ffmpeg-renderers/pacer/pacer.cpp
 
     HEADERS += \
+        streaming/video/videothreadpriority.h \
         streaming/video/incomingframetiming.h \
         streaming/video/ffmpeg-renderers/pacer/vrr/intervalscore.h \
         streaming/video/ffmpeg.h \

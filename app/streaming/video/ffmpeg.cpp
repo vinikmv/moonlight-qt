@@ -1,4 +1,7 @@
 #include "ffmpeg.h"
+#ifdef Q_OS_WIN32
+#include "videothreadpriority.h"
+#endif
 #include <Limelight.h>
 #include "utils.h"
 #include "streaming/session.h"
@@ -1882,6 +1885,9 @@ int FFmpegVideoDecoder::decoderThreadProcThunk(void *context)
 
 void FFmpegVideoDecoder::decoderThreadProc()
 {
+#ifdef Q_OS_WIN32
+    const VideoThreadPriority priority("FFDecoder");
+#endif
     while (!SDL_AtomicGet(&m_DecoderThreadShouldQuit)) {
         if (m_FramesIn == m_FramesOut) {
             VIDEO_FRAME_HANDLE handle;
