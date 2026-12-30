@@ -246,6 +246,14 @@ void SdlRenderer::renderOverlay(Overlay::OverlayType type)
                 m_OverlayRects[type].x = 0;
                 m_OverlayRects[type].y = viewportRect.h - newSurface->h;
             }
+#ifdef Q_OS_WIN32
+            else if (type == Overlay::OverlayMic) {
+                SDL_Rect viewport;
+                SDL_RenderGetViewport(m_Renderer, &viewport);
+                m_OverlayRects[type].x = SDL_max(0, viewport.w - newSurface->w);
+                m_OverlayRects[type].y = SDL_max(0, viewport.h - newSurface->h);
+            }
+#endif
             else if (type == Overlay::OverlayDebug) {
                 // Top left
                 m_OverlayRects[type].x = 0;

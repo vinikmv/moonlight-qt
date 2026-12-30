@@ -98,6 +98,11 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
     m_SpecialKeyCombos[KeyComboToggleStatsOverlay].scanCode = SDL_SCANCODE_S;
     m_SpecialKeyCombos[KeyComboToggleStatsOverlay].enabled = true;
 
+    m_SpecialKeyCombos[KeyComboToggleMic].keyCombo = KeyComboToggleMic;
+    m_SpecialKeyCombos[KeyComboToggleMic].keyCode = SDLK_b;
+    m_SpecialKeyCombos[KeyComboToggleMic].scanCode = SDL_SCANCODE_B;
+    m_SpecialKeyCombos[KeyComboToggleMic].enabled = prefs.streamMicToHost;
+
     m_SpecialKeyCombos[KeyComboToggleMouseMode].keyCombo = KeyComboToggleMouseMode;
     m_SpecialKeyCombos[KeyComboToggleMouseMode].keyCode = SDLK_m;
     m_SpecialKeyCombos[KeyComboToggleMouseMode].scanCode = SDL_SCANCODE_M;

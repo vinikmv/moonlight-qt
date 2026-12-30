@@ -284,6 +284,9 @@ private:
     Uint32 m_DropAudioEndTime;
 
     std::unique_ptr<MicAudioSender> m_MicAudioSender;
+#ifdef Q_OS_WIN32
+    void updateMicOverlay();
+#endif
 
     Overlay::OverlayManager m_OverlayManager;
 

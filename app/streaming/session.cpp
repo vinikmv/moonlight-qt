@@ -1774,7 +1774,8 @@ bool Session::startConnectionAsync()
     if (shouldStartMicSender(m_Preferences->streamMicToHost, LiGetHostFeatureFlags())) {
         SDL_LogDebug(SDL_LOG_CATEGORY_APPLICATION, "Starting MicAudioSender");
         m_MicAudioSender = std::make_unique<MicAudioSender>();
-        if (!m_MicAudioSender->start(m_Preferences->micCaptureDevice.toStdString())) {
+        const auto mode = m_Preferences->micPushToTalk ? MicAudioSender::Mode::PushToTalk : MicAudioSender::Mode::Open;
+        if (!m_MicAudioSender->start(m_Preferences->micCaptureDevice.toStdString(), mode)) {
             SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                         "MicAudioSender::start() failed — mic passthrough disabled for this session");
             m_MicAudioSender.reset();
@@ -1845,6 +1846,30 @@ void Session::interrupt()
     event.quit.timestamp = SDL_GetTicks();
     SDL_PushEvent(&event);
 }
+
+#ifdef Q_OS_WIN32
+void Session::updateMicOverlay()
+{
+    using namespace Overlay;
+    const auto* mic = m_MicAudioSender.get();
+    char text[160];
+    if (!mic) {
+        SDL_strlcpy(text, LiGetHostFeatureFlags() & SS_FF_MIC_INPUT ?
+                    "MIC: cannot open input device" : "MIC: host does not support voice", sizeof(text));
+    }
+    else {
+        const int bars = (mic->level() + 9) / 10;
+        const char* state = mic->muted() ? "MUTED" : !mic->active() ? "HOLD F8" : "ON";
+        SDL_snprintf(text, sizeof(text), "MIC %s [%.*s%.*s]", state, bars, "==========", 10 - bars, "..........");
+        if (m_OverlayManager.isOverlayEnabled(OverlayDebug)) {
+            const auto used = SDL_strlen(text);
+            SDL_snprintf(text + used, sizeof(text) - used, "\nSent: %u  Errors: %u", mic->sent(), mic->errors());
+        }
+    }
+    m_OverlayManager.updateOverlayText(OverlayMic, text);
+    m_OverlayManager.setOverlayState(OverlayMic, true);
+}
+#endif
 
 void Session::exec()
 {
@@ -2034,7 +2059,24 @@ void Session::exec()
     // Hijack this thread to be the SDL main thread. We have to do this
     // because we want to suspend all Qt processing until the stream is over.
     SDL_Event event;
+#ifdef Q_OS_WIN32
+    uint32_t nextMicUpdate = SDL_GetTicks();
+    const uint32_t micWarningEnd = nextMicUpdate + 8000;
+#endif
     for (;;) {
+#ifdef Q_OS_WIN32
+        const uint32_t now = SDL_GetTicks();
+        if (m_Preferences->streamMicToHost && m_VideoDecoder && SDL_TICKS_PASSED(now, nextMicUpdate)) {
+            if (m_MicAudioSender || !SDL_TICKS_PASSED(now, micWarningEnd) ||
+                    m_OverlayManager.isOverlayEnabled(Overlay::OverlayDebug)) {
+                updateMicOverlay();
+            }
+            else {
+                m_OverlayManager.setOverlayState(Overlay::OverlayMic, false);
+            }
+            nextMicUpdate = now + 150;
+        }
+#endif
 #if SDL_VERSION_ATLEAST(2, 0, 18) && !defined(STEAM_LINK)
         // SDL 2.0.18 has a proper wait event implementation that uses platform
         // support to block on events rather than polling on Windows, macOS, X11,
@@ -2045,7 +2087,7 @@ void Session::exec()
         // NB: This behavior was introduced in SDL 2.0.16, but had a few critical
         // issues that could cause indefinite timeouts, delayed joystick detection,
         // and other problems.
-        if (!SDL_WaitEventTimeout(&event, 1000)) {
+        if (!SDL_WaitEventTimeout(&event, m_MicAudioSender ? 150 : 1000)) {
             presence.runCallbacks();
             continue;
         }
@@ -2116,6 +2158,7 @@ void Session::exec()
             // Early handling of some events
             switch (event.window.event) {
             case SDL_WINDOWEVENT_FOCUS_LOST:
+                if (m_MicAudioSender) m_MicAudioSender->setTalking(false);
                 if (m_Preferences->muteOnFocusLoss) {
                     m_AudioMuted = true;
                 }
@@ -2323,6 +2366,12 @@ void Session::exec()
         case SDL_KEYUP:
         case SDL_KEYDOWN:
             presence.runCallbacks();
+            if (m_MicAudioSender && m_MicAudioSender->pushToTalk() && event.key.keysym.scancode == SDL_SCANCODE_F8) {
+                if (!event.key.repeat) {
+                    m_MicAudioSender->setTalking(event.type == SDL_KEYDOWN && SDL_GetKeyboardFocus() == m_Window);
+                }
+                break;
+            }
             m_InputHandler->handleKeyEvent(&event.key);
             break;
         case SDL_MOUSEBUTTONDOWN:

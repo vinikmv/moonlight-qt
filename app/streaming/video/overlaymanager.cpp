@@ -18,6 +18,10 @@ OverlayManager::OverlayManager() :
 
     m_Overlays[OverlayType::OverlayStatusUpdate].color = {0xCC, 0x00, 0x00, 0xFF};
     m_Overlays[OverlayType::OverlayStatusUpdate].fontSize = 36;
+#ifdef Q_OS_WIN32
+    m_Overlays[OverlayMic].fontSize = 18;
+    m_Overlays[OverlayMic].color = {0xFF, 0xFF, 0xFF, 0xFF};
+#endif
 
     // While TTF will usually not be initialized here, it is valid for that not to
     // be the case, since Session destruction is deferred and could overlap with
